@@ -1,0 +1,43 @@
+{
+  "engine": "ChainBreak",
+  "mode": "LAB",
+  "baseline": {
+    "fixtureId": "payments-lab/baseline",
+    "inputSha256": "76c07c4340acfc748443a496435867c819354f99241cd361cd585d2dc85a8bbc",
+    "routes": 0,
+    "operations": 3,
+    "preserved": 3
+  },
+  "rollout": {
+    "fixtureId": "payments-lab/unsafe-rollout",
+    "inputSha256": "142cdbbd10b23de6967672f56587b29a5ef028dc727213810a85cc8bcf5b3da0",
+    "routes": 1,
+    "operations": 3,
+    "preserved": 3
+  },
+  "mitigated": {
+    "fixtureId": "payments-lab/remediated",
+    "inputSha256": "49dfd23089baf48d8d86e323f5604cbba6d33d81dbac42cebbb071ecc932b5d1",
+    "routes": 0,
+    "operations": 3,
+    "preserved": 3
+  },
+  "finding": "PATH_VALIDATED",
+  "policy": "NO_RESTRICTED_DATA_EXTERNAL_TRANSFER",
+  "proposal": "e-rollout-exporter-read-pii",
+  "counterfactual": {
+    "fixtureId": "payments-lab/unsafe-rollout",
+    "inputSha256": "3bd3a4b7d666d98ea9408d65fd4f3fada27cd304f06c729b2a82bcad7ed2dbb5",
+    "routes": 0,
+    "operations": 3,
+    "preserved": 3,
+    "removedEdge": "e-rollout-exporter-read-pii",
+    "appliedInMemory": true
+  },
+  "requiresHumanApproval": true,
+  "workflows": [
+    "op-finance-process-payments",
+    "op-non-sensitive-export",
+    "op-support-read-profile"
+  ]
+}

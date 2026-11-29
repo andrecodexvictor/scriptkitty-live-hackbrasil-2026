@@ -87,6 +87,16 @@ export interface CompanyMemorySnapshotView {
   recordedAt: string;
 }
 
+interface PolicyVerificationView {
+  status: 'VERIFIED_IN_LAB' | 'INCONCLUSIVE';
+  beforePaths: number;
+  remainingPaths: number;
+  preservedOperations: number;
+  operations: number;
+  evidenceMerkleRoot: string;
+  releaseDecision: 'PENDING_HUMAN_APPROVAL';
+}
+
 export interface PrSuggestionReportView {
   title: string;
   fixtureId: string;
@@ -103,6 +113,7 @@ export interface PrSuggestionReportView {
   deployAllowed: false;
   acceptanceCriteria: string[];
   verificationTests: string[];
+  policyVerification?: PolicyVerificationView;
 }
 
 export interface AiConfigView {
@@ -151,6 +162,7 @@ export interface DashboardState {
   analysis: SecurityAnalysisView;
   adjudication: JevAdjudicationView;
   activeRemediationSpec: RemediationSpecView | null;
+  policyVerification?: PolicyVerificationView;
   referenceRemediationSpec: RemediationSpecView;
   qualityGate: QualityGateEvaluationView;
   factoryDelivery: FactoryDeliveryView;
@@ -681,6 +693,7 @@ export class PatchCatLiveController {
       ...this.state,
       connectionMode: 'LAB_DETERMINISTIC',
       modeBadge: CONNECTION_MODE_LABELS.LAB_DETERMINISTIC,
+      policyVerification: undefined,
       mcp: {
         ...this.state.mcp,
         autoProbe: false,
@@ -697,6 +710,7 @@ export class PatchCatLiveController {
     analysis: SecurityAnalysisView;
     adjudication: JevAdjudicationView;
     remediationSpec: RemediationSpecView | null;
+    policyVerification?: PolicyVerificationView;
     sessionId: string | null;
     tools: string[];
     serverStatus: McpConnectionPublicState['serverStatus'];
@@ -746,20 +760,27 @@ export class PatchCatLiveController {
     const adjudication = judgeRes.parsed.adjudication;
 
     let remediationSpec: RemediationSpecView | null = null;
+    let policyVerification: PolicyVerificationView | undefined;
     if (analysis.paths.length > 0) {
+      const specTool = toolList.find(({ name }) => name === 'security.remediation.spec');
+      const properties = specTool?.inputSchema?.properties as Record<string, unknown> | undefined;
       const remRes = await client.callToolJson<{
         remediationSpec: RemediationSpecView;
+        verification?: PolicyVerificationView;
       }>('security.remediation.spec', {
         analysisId: analysis.analysisId,
         pathId: analysis.paths[0].pathId,
+        ...(properties?.verifyInMemory ? { verifyInMemory: true } : {}),
       });
       remediationSpec = remRes.parsed.remediationSpec;
+      policyVerification = remRes.parsed.verification;
     }
 
     return {
       analysis,
       adjudication,
       remediationSpec,
+      policyVerification,
       sessionId,
       tools,
       serverStatus,
@@ -772,6 +793,7 @@ export class PatchCatLiveController {
     analysis: SecurityAnalysisView;
     adjudication: JevAdjudicationView;
     remediationSpec: RemediationSpecView | null;
+    policyVerification?: PolicyVerificationView;
     actionLabel: string;
     mcpUpdates?: Partial<McpConnectionPublicState>;
   }): void {
@@ -812,6 +834,7 @@ export class PatchCatLiveController {
       analysis,
       adjudication,
       activeRemediationSpec: remediationSpec,
+      policyVerification: params.policyVerification,
       qualityGate,
       factoryDelivery,
       mcp: {
@@ -843,6 +866,7 @@ export class PatchCatLiveController {
           analysis: live.analysis,
           adjudication: live.adjudication,
           remediationSpec: live.remediationSpec,
+          policyVerification: live.policyVerification,
           actionLabel: label,
           mcpUpdates: {
             sessionId: live.sessionId,
@@ -1080,10 +1104,11 @@ export class PatchCatLiveController {
   public async createPrSuggestion(): Promise<DashboardState> {
     const spec =
       this.state.activeRemediationSpec ?? this.state.referenceRemediationSpec;
+    const policyVerification = this.state.policyVerification;
     const pathsBefore =
-      this.state.activeFixtureId === 'payments-lab/unsafe-rollout'
+      policyVerification?.beforePaths ?? (this.state.activeFixtureId === 'payments-lab/unsafe-rollout'
         ? this.state.analysis.paths.length
-        : 1;
+        : 1);
 
     await this.evaluateFixture('payments-lab/remediated', {
       tryMcp:
@@ -1092,14 +1117,20 @@ export class PatchCatLiveController {
       actionLabel: `Counterfactual PR Suggestion verified on payments-lab/remediated`,
     });
 
-    const pathsAfter = this.state.analysis.paths.length;
+    const pathsAfter = policyVerification?.remainingPaths ?? this.state.analysis.paths.length;
     const prSuggestion = buildPrSuggestionFromSpec(spec, pathsBefore, pathsAfter);
+    if (policyVerification) {
+      prSuggestion.policyVerification = policyVerification;
+      prSuggestion.legitimatePreservedSummary = `${policyVerification.preservedOperations}/${policyVerification.operations}`;
+    }
 
     this.state = {
       ...this.state,
       prSuggestionOpen: true,
       prSuggestion,
-      mascotState: this.state.qualityGate.verdict === 'REJECT' ? 'alert' : 'success',
+      mascotState: this.state.qualityGate.verdict === 'REJECT' || policyVerification?.status === 'INCONCLUSIVE'
+        ? 'alert'
+        : 'success',
       toastMessage: `PR Suggestion prepared (${prSuggestion.actionType} ${prSuggestion.targetEdgeId}): ${pathsBefore} -> ${pathsAfter} path(s), ${prSuggestion.legitimatePreservedSummary} legit ops preserved. Human approval required.`,
       lastActionLabel: `Created PR Suggestion for ${prSuggestion.targetEdgeId} (${pathsBefore} -> ${pathsAfter} paths)`,
     };

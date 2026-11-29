@@ -125,8 +125,11 @@ export function validateAndResolvePath(
     }
   }
 
+  // Interpret either separator consistently before checking namespaces and scope.
+  cleanPath = cleanPath.replace(/\\/g, '/');
+
   // 5. Windows Specific Namespace Protections
-  if (cleanPath.startsWith('\\\\') || cleanPath.startsWith('//')) {
+  if (cleanPath.startsWith('//')) {
     throw new GuardianSecurityError(
       `UNC network paths are strictly prohibited: ${inputPath}`,
       'E_PATH_UNC_FORBIDDEN',

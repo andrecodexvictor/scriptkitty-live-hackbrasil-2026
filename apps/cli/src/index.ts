@@ -3,6 +3,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { Command } from "commander";
+import chalk from "chalk";
 import {
   ANSI_BOLD,
   ANSI_CYAN,
@@ -321,7 +322,7 @@ program
   .option("--policy-version <version>", "Expected policy version pin")
   .option("--tenant <tenantId>", "Tenant scope ID", "payments-lab")
   .option("--db <path>", "Path to CompanyBrainStore SQLite DB (or ':memory:')")
-  .option("--remediate", "Also fetch minimal RemediationSpec for primary violating path", false)
+  .option("--remediate", "Propose and verify a LAB policy correction in memory", false)
   .option("--json", "Emit machine-readable JSON output only", false)
   .action(
     async (
@@ -352,8 +353,13 @@ program
           analysis: {
             fixtureId: string;
             inputSha256: string;
-            paths: Array<{ pathId: string; status: string; violatedPolicyId: string }>;
-            legitimateOperationsPreserved: boolean;
+            paths: Array<{
+              pathId: string;
+              status: string;
+              violatedPolicyId: string;
+              edges: Array<{ from: string; to: string; kind: string; sourceRef: string }>;
+            }>;
+            legitimateOperations: Array<{ operationId: string; preserved: boolean }>;
           };
           evidence: unknown[];
           mode: "LAB";
@@ -369,13 +375,27 @@ program
           { principal, source: "cli" }
         );
 
-        let remediation: unknown = undefined;
+        type RemediationPreview = {
+          requiresHumanApproval: boolean;
+          remediationSpec: { actions: Array<{ actionType: string; edgeId: string }> };
+          verification?: {
+            status: string;
+            beforePaths: number;
+            remainingPaths: number;
+            operations: number;
+            preservedOperations: number;
+            evidenceMerkleRoot: string;
+            releaseDecision: string;
+          };
+        };
+        let remediation: RemediationPreview | undefined;
         if (options.remediate && result.analysis.paths.length > 0) {
-          remediation = await runtime.engine.invoke(
+          remediation = await runtime.engine.invoke<RemediationPreview>(
             "security.remediation.spec",
             {
               analysisId: result.analysisId,
               pathId: result.analysis.paths[0].pathId,
+              verifyInMemory: true,
             },
             { principal, source: "cli" }
           );
@@ -395,18 +415,44 @@ program
         }
 
         printBanner();
-        console.log(
-          `${ANSI_BOLD}${ANSI_CYAN}[ChainBreak LAB Analysis] mode=${result.mode} | productionTested=${result.productionTested} | mergeAllowed=${result.mergeAllowed} | deployAllowed=${result.deployAllowed}${ANSI_RESET}`
-        );
-        console.log(`Analysis ID : ${result.analysisId}`);
-        console.log(`Fixture     : ${result.analysis.fixtureId}`);
-        console.log(`Status      : ${result.status}`);
-        console.log(`Input SHA256: ${result.analysis.inputSha256}`);
-        console.log(`Attack Paths: ${result.analysis.paths.length}`);
-        for (const p of result.analysis.paths) {
-          console.log(`  - ${p.pathId}: status=${p.status} policy=${p.violatedPolicyId}`);
+        const { analysis } = result;
+        const preserved = analysis.legitimateOperations.filter((operation) => operation.preserved).length;
+        const pathCount = analysis.paths.length;
+        const pathLabel = pathCount > 0 ? chalk.red(String(pathCount)) : chalk.green("0");
+        console.log(`\n${chalk.bold("ChainBreak")}  ${chalk.gray(`${result.mode} / ${result.status}`)}`);
+        const rows = [
+          ["Fixture", analysis.fixtureId],
+          ["Forbidden paths", pathLabel],
+          ["Workflows preserved", `${preserved}/${analysis.legitimateOperations.length}`],
+        ];
+        rows.forEach(([label, value]) => console.log(`  ${label.padEnd(20)}  ${value}`));
+        for (const finding of analysis.paths) {
+          console.log(`\n${chalk.bold(finding.status)}  ${finding.violatedPolicyId}`);
+          for (const edge of finding.edges) {
+            console.log(`  ${edge.from} → ${edge.to}`);
+            console.log(chalk.gray(`    ${edge.kind} · ${edge.sourceRef}`));
+          }
         }
-        console.log(`DB Persisted: ${dbPath}\n`);
+
+        if (remediation) {
+          console.log(`\n${chalk.bold("Proposed policy change")}`);
+          for (const action of remediation.remediationSpec.actions) {
+            console.log(`  ${action.actionType}  ${action.edgeId}`);
+          }
+          if (remediation.verification) {
+            const proof = remediation.verification;
+            console.log(`  Verification         ${proof.status}`);
+            console.log(`  Forbidden paths      ${proof.beforePaths} → ${proof.remainingPaths}`);
+            console.log(`  Workflows preserved  ${proof.preservedOperations}/${proof.operations}`);
+            console.log(`  Evidence Merkle root ${proof.evidenceMerkleRoot}`);
+            console.log(`  Release decision     ${proof.releaseDecision}`);
+          }
+          if (remediation.requiresHumanApproval) console.log("  Human review required");
+        }
+
+        console.log(chalk.gray(`\n  Analysis              ${result.analysisId}`));
+        console.log(chalk.gray(`  Input SHA-256         ${analysis.inputSha256}`));
+        console.log(chalk.gray(`  Evidence store       ${dbPath === ":memory:" ? "in memory" : dbPath}`));
       } catch (err) {
         printCommandError(err, asJson);
       } finally {

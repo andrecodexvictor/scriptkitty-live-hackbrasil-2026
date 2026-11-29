@@ -16,9 +16,17 @@ import {
   ChainBreakError,
   isAllowedFixtureId,
   loadFixtureGraph,
+  RemediationSpecSchema,
   resolveFixturePath,
+  SecurityAnalysisSchema,
   verifyGraphIntegrity,
+  verifyPolicyRemoval,
 } from '../../chainbreak/dist/index.js';
+import {
+  buildAnalysisMerkleBundle,
+  createEvidenceReceipt,
+  verifyAnalysisMerkleBundle,
+} from '../../evidence/dist/index.js';
 import {
   CompanyBrainStore,
   CompanyContextError,
@@ -136,7 +144,7 @@ function mapDomainError(
     });
   }
   if (err instanceof ChainBreakError) {
-    if (err.code === 'DISALLOWED_FIXTURE') {
+    if (err.code === 'DISALLOWED_FIXTURE' || err.code === 'COUNTERFACTUAL_UNSUPPORTED') {
       return new ActionEngineError('INPUT_INVALID', err.message, {
         correlationId: ctx.correlationId,
       });
@@ -240,6 +248,7 @@ const RemediationSpecInputSchema = z
   .object({
     analysisId: z.string().trim().min(1, 'analysisId is required'),
     pathId: z.string().trim().min(1, 'pathId is required'),
+    verifyInMemory: z.boolean().optional(),
   })
   .strict();
 
@@ -247,6 +256,19 @@ const RemediationSpecOutputSchema = z.object({
   analysisId: z.string().min(1),
   pathId: z.string().min(1),
   remediationSpec: z.record(z.unknown()),
+  verification: z.object({
+    status: z.enum(['VERIFIED_IN_LAB', 'INCONCLUSIVE']),
+    removedEdge: z.string(),
+    beforeSha256: z.string(),
+    afterSha256: z.string(),
+    beforePaths: z.number().int().nonnegative(),
+    remainingPaths: z.number().int().nonnegative(),
+    operations: z.number().int().nonnegative(),
+    preservedOperations: z.number().int().nonnegative(),
+    evidenceMerkleRoot: z.string(),
+    evidenceCount: z.number().int().positive(),
+    releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
+  }).optional(),
   requiresHumanApproval: z.literal(true),
   autoApplyAllowed: z.literal(false),
   mergeAllowed: z.literal(false),
@@ -644,7 +666,7 @@ export function createSecurityActionRuntime(
     id: 'security.remediation.spec',
     title: 'Defensive Remediation Spec',
     description:
-      'Returns the minimal reviewable defensive RemediationSpec for an analyzed path with requiresHumanApproval=true and autoApplyAllowed=false.',
+      'Returns the defensive policy change proposal. With verifyInMemory, reruns a single permission removal against the original LAB fixture and verifies its evidence. Requires human approval.',
     inputSchema: RemediationSpecInputSchema,
     outputSchema: RemediationSpecOutputSchema,
     access: {
@@ -698,10 +720,42 @@ export function createSecurityActionRuntime(
           });
         }
 
+        let verification: z.infer<typeof RemediationSpecOutputSchema>['verification'];
+        if (input.verifyInMemory) {
+          const before = SecurityAnalysisSchema.parse(analysis);
+          const proposal = RemediationSpecSchema.parse(spec);
+          const graph = loadFixtureGraph(before.fixtureId, options.fixturesDir);
+          const { after, removedEdge, verification: status } = verifyPolicyRemoval(graph, before, proposal);
+          const receipts = before.evidence.map((evidence) => {
+            if (!evidence.verified) {
+              throw new ActionEngineError('INPUT_INVALID', 'Review requires verified evidence for the original analysis.');
+            }
+            return createEvidenceReceipt({ tenantId: ctx.tenantId, analysisId: before.analysisId, evidence });
+          });
+          const bundle = buildAnalysisMerkleBundle({ tenantId: ctx.tenantId, analysisId: before.analysisId, receipts });
+          if (!verifyAnalysisMerkleBundle(bundle).valid || bundle.leafCount === 0) {
+            throw new ActionEngineError('EXECUTION_FAILED', 'Review could not verify the original evidence bundle.');
+          }
+          verification = {
+            status,
+            removedEdge,
+            beforeSha256: before.inputSha256,
+            afterSha256: after.inputSha256,
+            beforePaths: before.paths.length,
+            remainingPaths: after.paths.length,
+            operations: after.legitimateOperations.length,
+            preservedOperations: after.legitimateOperations.filter(({ preserved }) => preserved).length,
+            evidenceMerkleRoot: bundle.merkleRoot,
+            evidenceCount: bundle.leafCount,
+            releaseDecision: 'PENDING_HUMAN_APPROVAL',
+          };
+        }
+
         return {
           analysisId: input.analysisId,
           pathId: input.pathId,
           remediationSpec: spec as unknown as Record<string, unknown>,
+          ...(verification ? { verification } : {}),
           requiresHumanApproval: true as const,
           autoApplyAllowed: false as const,
           mergeAllowed: false as const,

@@ -31,10 +31,37 @@ jobs:
       - run: npm run build
       - run: test -s dist/index.html
 
+  monorepo:
+    name: Build and verify monorepo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm test --workspace=packages/chainbreak --workspace=packages/runtime-guardian --workspace=apps/ui
+      - name: Verify payments fixture against showcase snapshot
+        run: |
+          node scripts/verify-payments-case.mjs > "$RUNNER_TEMP/payments-verification.json"
+          diff -u vercel-app/src/payments-verification.json "$RUNNER_TEMP/payments-verification.json"
+      - run: node scripts/demo-chainbreak-mcp.mjs
+      - run: node scripts/verify-chainbreak-http.mjs
+      - name: Verify runtime defense against showcase snapshot
+        run: |
+          node scripts/demo-runtime-defense.mjs --json > "$RUNNER_TEMP/runtime-verification.json"
+          diff -u vercel-app/src/runtime-verification.json "$RUNNER_TEMP/runtime-verification.json"
+
   deploy:
     name: Deploy static showcase to Vercel
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, monorepo]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: vercel-production

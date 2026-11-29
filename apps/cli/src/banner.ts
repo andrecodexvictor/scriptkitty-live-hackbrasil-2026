@@ -1,8 +1,4 @@
-/**
- * Script Kitty Enterprise - Solid Unicode Block Art Cat Portrait Banner
- * Combines high-density Unicode Block Art (█, ▀, ▄, ▌, ▐) with full cat anatomy:
- * Pointed ears, Fedora with SK logo, Cyber glasses & eyes, Cat nose, Whiskers, Smoking Pipe, Coat & Tie.
- */
+import chalk from "chalk";
 
 export const C_GREEN  = "\x1b[38;2;0;255;157m";    // Matrix Cyber Green (#00FF9D)
 export const C_PINK   = "\x1b[38;2;255;0;255m";    // Hot Magenta (#FF00FF)
@@ -22,28 +18,13 @@ export const ANSI_RED = C_RED;
 export const ANSI_RESET = RESET;
 export const ANSI_BOLD = BOLD;
 
-export const STATIC_BANNER = `
-${C_GREEN}${BOLD} █▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█${RESET}
-${C_GREEN}${BOLD} █ ${C_PINK}${BOLD} S C R I P T   K I T T Y   E N T E R P R I S E   E N G I N E ${C_GREEN}${BOLD} █${RESET}
-${C_GREEN}${BOLD} █▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█${RESET}
-
-${C_PURPLE}             ▄▄████████████▄▄             ${C_PINK}${BOLD}[SK ENGINE v1.0]${RESET}
-${C_PURPLE}           ▄██████████████████▄           ${C_CYAN}SYSTEM: //SCRIPT_KITTY_SEC_AUDIT.SH${RESET}
-${C_PURPLE}          ██████████████████████          ${C_GREEN}STATUS: ACTIVE ENTERPRISE AUDIT${RESET}
-${C_PINK}${BOLD}      ▄▄▄▄█████████[ S K ]████████▄▄▄▄    ${RESET}
-${C_GREEN} ◢█▄  ${C_PURPLE}▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀${C_GREEN}  ▄█◣ ${C_YELLOW}[INFO] Zero-Trust Policy Core: OK${RESET}
-${C_GREEN} █ ▀█▄  ▄█▀▀████████████████▀▀█▄  ▄█▀ █ ${C_GREEN}[INFO] SHA-256 Merkle Chain: VERIFIED${RESET}
-${C_GREEN} ▀▀▀▀▀▀▀▀                    ▀▀▀▀▀▀▀▀ 
-${C_GREEN}           █   ▄▄▄▄▄      ▄▄▄▄▄   █       ${C_CYAN}>> SECURITY MODULES ACTIVE <<${RESET}
-${C_GREEN}           █  █${C_WHITE}█████${C_GREEN}█    █${C_WHITE}█████${C_GREEN}█  █       ${C_GREEN}[+] SAST Code Vulnerability Scanner${RESET}
-${C_GREEN}           █  █${C_CYAN}▀███▀${C_GREEN}█    █${C_CYAN}▀███▀${C_GREEN}█  █ ${C_PINK}░▒°${RESET}   ${C_GREEN}[+] Secret & Credential Leak Engine${RESET}
-${C_GREEN}   ▄▄▄▄▄▄▄▄▀▄  ▀▀▀▀▀  ▄  ▀▀▀▀▀  ▄▀▄▄▄▄▄▄▄ ${C_PINK}▒°${RESET}[+] AI Guardrail Prompt Validator${RESET}
-${C_GREEN}           ▀▄▄▄    ▄███▄    ▄▄▄▀ ${C_PURPLE}╰─📜${C_RED}🔥${RESET} ${C_GREEN}[+] Patch Cat Automated Fix Exporter${RESET}
-${C_GREEN}          ▄█▀▀██████████████▀▀█▄          ${C_YELLOW}-----------------------------------${RESET}
-${C_GREEN}         ▄█   █ ▀▀▀▀██▀▀▀▀ █   █▄         ${C_PINK}${BOLD}"Your Patch Cat — Bug Hunter"${RESET}
-${C_GREEN}        ▄█    █   ▄████▄   █    █▄        ${C_YELLOW}-----------------------------------${RESET}
-${C_GREEN}       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      ${RESET}
-`;
+const mark = chalk.gray;
+export const STATIC_BANNER = [
+  `  ${mark("▗▖     ▗▖")}   ${chalk.bold("ScriptKitty Live")}`,
+  `  ${mark("▐▙▄▄▄▄▄▟▌")}   ${chalk.green("PatchCat")}`,
+  `  ${mark("▐")} ${chalk.green("▪   ▪")} ${mark("▌")}   ${chalk.gray("Agent and MCP security")}`,
+  `  ${mark(" ▀▚▂▂▂▞▀")}`,
+].join("\n");
 
 export function printBanner(): void {
   process.stdout.write(STATIC_BANNER + "\n");

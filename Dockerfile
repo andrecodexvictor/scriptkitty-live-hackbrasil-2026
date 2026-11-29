@@ -57,6 +57,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY packages ./packages
 COPY apps ./apps
 COPY fixtures ./fixtures
+COPY scripts/build-workspaces.mjs ./scripts/build-workspaces.mjs
 
 # Link workspace packages into node_modules/@script-kitty/* cleanly without altering lockfile
 RUN mkdir -p /app/node_modules/@script-kitty && \
@@ -67,21 +68,7 @@ RUN mkdir -p /app/node_modules/@script-kitty && \
       fi; \
     done
 
-# Build core contracts, security engines, kali assessment, patchcat orchestrator, and app entrypoints in topological order
-RUN npm run build --workspace=@script-kitty/contracts && \
-    npm run build --workspace=@script-kitty/quality-gate && \
-    npm run build --workspace=@script-kitty/runtime-guardian && \
-    npm run build --workspace=@script-kitty/adapters && \
-    npm run build --workspace=@script-kitty/chainbreak && \
-    npm run build --workspace=@script-kitty/company-context && \
-    npm run build --workspace=@script-kitty/evidence && \
-    npm run build --workspace=@script-kitty/jev-judge && \
-    npm run build --workspace=@script-kitty/remediation-engine && \
-    npm run build --workspace=@script-kitty/security-actions && \
-    npm run build --workspace=@script-kitty/kali-mcp-assessment && \
-    npm run build --workspace=@script-kitty/patchcat-orchestrator && \
-    npm run build --workspace=@script-kitty/cli && \
-    npm run build --workspace=@script-kitty/mcp-server
+RUN npm run build
 
 # ==============================================================================
 # Stage 3: Hardened Rootless Production Runtime (UID/GID 65532, read-only rootfs ready)
@@ -130,7 +117,10 @@ COPY --from=builder /app/apps/mcp-server/dist ./apps/mcp-server/dist
 COPY --from=builder /app/fixtures ./fixtures
 
 # Establish workspace package resolution in runtime image
-RUN mkdir -p /app/node_modules/@script-kitty && \
+RUN chmod a+r /app/package.json && \
+    chmod -R a+rX /app/fixtures && \
+    find /app/packages /app/apps -type f -name package.json -exec chmod a+r {} + && \
+    mkdir -p /app/node_modules/@script-kitty && \
     for dir in /app/packages/* /app/apps/*; do \
       if [ -f "$dir/package.json" ]; then \
         name=$(node -p "JSON.parse(require('fs').readFileSync('$dir/package.json','utf8')).name.replace('@script-kitty/','')"); \

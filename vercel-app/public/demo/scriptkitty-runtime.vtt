@@ -1,0 +1,49 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:09.500
+ScriptKitty Live acompanha o risco antes do rollout
+e demonstra a contenção com o serviço em execução.
+
+00:00:10.000 --> 00:00:19.500
+Neste PR fictício, uma permissão permite que o exportador
+leia dados restritos. A ferramenta já tem uma saída externa.
+
+00:00:20.000 --> 00:00:29.500
+Na web, o ChainBreak mostra a cadeia inteira
+e a referência de cada permissão.
+
+00:00:30.000 --> 00:00:38.500
+O CLI aplica a proposta a uma cópia da política
+e roda o motor novamente.
+
+00:00:39.000 --> 00:00:47.500
+Uma rota proibida cai para zero. Três fluxos seguem disponíveis.
+O PR depende de aprovação humana.
+
+00:00:48.000 --> 00:00:56.500
+O cliente MCP recupera a mesma análise
+depois que o servidor reinicia.
+
+00:00:57.000 --> 00:01:05.500
+O servidor recusa o acesso de outro tenant
+e retorna a prova para a equipe autorizada.
+
+00:01:06.000 --> 00:01:14.500
+Em runtime, uma sessão toca uma isca HTTP.
+O honeypot só serve dados fictícios.
+
+00:01:15.000 --> 00:01:23.500
+Uma recusa da política da aplicação confirma o segundo sinal.
+A correlação usa a identidade autenticada da sessão.
+
+00:01:24.000 --> 00:01:32.500
+A sessão recebe HTTP 429 por 30 segundos.
+Outro cliente e outro tenant continuam recebendo HTTP 200.
+
+00:01:33.000 --> 00:01:41.500
+A restrição expira automaticamente.
+O bloqueio ativo foi exercitado em laboratório.
+
+00:01:42.000 --> 00:01:49.500
+Web, CLI e MCP para verificar a política.
+Runtime Guardian para aplicar a contenção em laboratório.

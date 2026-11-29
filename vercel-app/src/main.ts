@@ -1,11 +1,13 @@
 import './style.css';
+import { renderArchitecture } from './architecture';
+import { mountRuntimeDefense, renderRuntimeDefense } from './runtime-defense';
+import verification from './payments-verification.json';
+import { mountCaseFilm, renderCaseFilm } from './case-film';
 import {
   mapMascotStateToPose,
-  MotionCatMascot3D,
   renderPatchCatSvg,
   type MascotState,
-  type PatchCatPose,
-} from './mascot3d';
+} from './mascot';
 import {
   renderScenarioGraphSvg,
   VERCEL_SCENARIOS,
@@ -16,6 +18,7 @@ type Lang = 'en' | 'pt';
 type Theme = 'dark' | 'light';
 
 const REPO_URL = 'https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026';
+const verificationUrl = new URL("./payments-verification.json", import.meta.url).href;
 
 const COPY: Record<
   Lang,
@@ -25,21 +28,14 @@ const COPY: Record<
     navFeatures: string;
     navTrust: string;
     navConsole: string;
-    simBadge: string;
     themeLight: string;
     themeDark: string;
-    eyebrow: string;
     heroH1: string;
     heroLead: string;
     ctaExplore: string;
-    ctaGithub: string;
-    discSynthetic: string;
-    discLocks: string;
-    poseStripLabel: string;
     postureHeading: string;
     postureSub: string;
     scenariosHeading: string;
-    mcpToolsHeading: string;
     mcpToolsNote: string;
     consoleTitle: string;
     consoleDesc: string;
@@ -74,22 +70,15 @@ const COPY: Record<
     navFeatures: 'Capabilities',
     navTrust: 'Boundaries',
     navConsole: 'Scenario Explorer',
-    simBadge: 'SIMULATED LAB DATA',
     themeLight: 'Light',
     themeDark: 'Dark',
-    eyebrow: 'AUTONOMOUS SECURITY ENGINEERING · LAB PREVIEW',
-    heroH1: 'Security that sees the whole attack path.',
+    heroH1: 'See where a permission leads.',
     heroLead:
-      'ScriptKitty Live pairs deterministic policy-graph reachability (ChainBreak) with PatchCat counterfactual verification and fail-closed MCP access controls before any rollout reaches review.',
-    ctaExplore: 'Explore the scenario lab',
-    ctaGithub: 'View source on GitHub',
-    discSynthetic: 'Laboratory demonstration · Synthetic data · No live targets scanned',
-    discLocks: 'Human approval mandatory · Auto-merge locked',
-    poseStripLabel: 'PatchCat 5-State Telemetry',
+      'For engineering and security teams reviewing agent and MCP permissions. Trace exposure through the graph and check whether the fix preserves legitimate workflows.',
+    ctaExplore: 'Explore the policy graph',
     postureHeading: 'Posture Monitor',
     postureSub: 'Static Scenario Preview',
     scenariosHeading: 'ChainBreak Scenarios',
-    mcpToolsHeading: 'Registered MCP Capabilities',
     mcpToolsNote: 'Loopback-only HTTP server runs locally via npm run demo:live',
     consoleTitle: 'ChainBreak Scenario Explorer',
     consoleDesc:
@@ -119,7 +108,7 @@ const COPY: Record<
       'ScriptKitty Live runs strictly in LAB mode with non-mutation locks and fail-closed defaults for all unconfigured external providers.',
     statusHeading: 'Honest prototype maturity status',
     faqHeading: 'Frequently asked questions',
-    footerText: 'Hack Brasil 2026 · ScriptKitty Live & PatchCat · MIT License · Simulated Lab Data Only',
+    footerText: 'ScriptKitty Live & PatchCat · MIT License · Synthetic lab data',
   },
   pt: {
     skip: 'Ir para o conteúdo',
@@ -127,22 +116,15 @@ const COPY: Record<
     navFeatures: 'Capacidades',
     navTrust: 'Limites',
     navConsole: 'Explorador de Cenários',
-    simBadge: 'DADOS SIMULADOS DE LAB',
     themeLight: 'Claro',
     themeDark: 'Escuro',
-    eyebrow: 'ENGENHARIA DE SEGURANÇA AUTÔNOMA · PRÉVIA DE LAB',
-    heroH1: 'Segurança que enxerga o caminho inteiro do ataque.',
+    heroH1: 'Veja a exposição antes do rollout.',
     heroLead:
-      'ScriptKitty Live combina alcançabilidade determinística em grafos de política (ChainBreak) com verificação contrafactual do PatchCat e controles MCP fail-closed antes de qualquer rollout.',
-    ctaExplore: 'Explorar laboratório de cenários',
-    ctaGithub: 'Ver código no GitHub',
-    discSynthetic: 'Demonstração de laboratório · Dados sintéticos · Nenhum alvo real escaneado',
-    discLocks: 'Aprovação humana obrigatória · Auto-merge bloqueado',
-    poseStripLabel: 'Telemetria PatchCat em 5 Estados',
+      'Para equipes de engenharia e segurança. Rastreie rotas de exposição nas permissões de agentes e MCP e confira se a correção preserva os fluxos legítimos.',
+    ctaExplore: 'Explorar o grafo',
     postureHeading: 'Monitor de Postura',
     postureSub: 'Prévia Estática de Cenário',
     scenariosHeading: 'Cenários ChainBreak',
-    mcpToolsHeading: 'Capacidades MCP Registradas',
     mcpToolsNote: 'Servidor HTTP loopback executa localmente via npm run demo:live',
     consoleTitle: 'Explorador de Cenários ChainBreak',
     consoleDesc:
@@ -172,7 +154,7 @@ const COPY: Record<
       'ScriptKitty Live opera estritamente em modo LAB com travas permanentes de não-mutação e falha fechada para provedores externos não configurados.',
     statusHeading: 'Status honesto de maturidade do protótipo',
     faqHeading: 'Perguntas frequentes',
-    footerText: 'Hack Brasil 2026 · ScriptKitty Live & PatchCat · Licença MIT · Apenas Dados Simulados de Lab',
+    footerText: 'ScriptKitty Live & PatchCat · Licença MIT · Dados sintéticos de laboratório',
   },
 };
 
@@ -193,7 +175,6 @@ const MCP_TOOLS_PREVIEW = [
   'security.kali.get_run',
 ];
 
-const POSES: PatchCatPose[] = ['idle', 'scanning', 'alert', 'verified', 'needs_review'];
 
 function readSession(key: string): string | null {
   try {
@@ -211,12 +192,13 @@ function writeSession(key: string, val: string): void {
   }
 }
 
-let currentLang: Lang = readSession('scriptkitty.vercel.lang') === 'pt' ? 'pt' : 'en';
+let currentLang: Lang = readSession('scriptkitty.vercel.lang') === 'en' ? 'en' : 'pt';
 let currentTheme: Theme = readSession('scriptkitty.vercel.theme') === 'light' ? 'light' : 'dark';
 let activeScenarioId: ScenarioId = 'payments-lab/unsafe-rollout';
 let diffPreviewOpen = false;
 let simulateSelfCert = false;
-let mascot: MotionCatMascot3D | null = null;
+let currentScene = 0;
+let stopFilm: (() => void) | undefined;
 
 function applyDocumentTheme(theme: Theme): void {
   document.documentElement.setAttribute('data-theme', theme);
@@ -291,39 +273,30 @@ function render(focusId = document.activeElement?.id): void {
     })
     .join('');
 
-  const poseStripHtml = POSES.map(
-    (pose) => `
-      <div class="pose-chip ${pose === activePose ? 'active' : ''}" data-pose="${pose}">
-        ${renderPatchCatSvg(pose, { size: 36, label: `PatchCat ${pose}` })}
-        <span class="pose-chip-label">${pose}</span>
-      </div>`
-  ).join('');
-
   const violatedEdges = sc.edges.filter((e) => e.violated);
 
+  stopFilm?.();
+  const previousVideo = app.querySelector<HTMLVideoElement>('.demo-player video');
   app.innerHTML = `
     <a class="skip-link" href="#main-content">${t.skip}</a>
     <header class="topbar">
       <div class="topbar-left">
         <a class="brand-mark" href="#main-content">
-          <img src="/brand/favicon.svg" alt="PatchCat logo" width="28" height="28" decoding="async" />
+          <img src="/brand/favicon.svg" alt="" width="28" height="28" decoding="async" />
           <span class="brand-name">ScriptKitty Live</span>
           <span class="brand-agent-tag">/ PatchCat</span>
         </a>
       </div>
 
       <nav class="topbar-nav" aria-label="Primary sections">
+        <a class="nav-link" href="#video-produto">${isPt ? 'Vídeo' : 'Video'}</a>
         <a class="nav-link" href="#how">${t.navHow}</a>
         <a class="nav-link" href="#features">${t.navFeatures}</a>
         <a class="nav-link" href="#trust">${t.navTrust}</a>
-        <a class="nav-link" href="#console">${t.navConsole}</a>
+        <a class="nav-link" href="#console"><span class="nav-full">${t.navConsole}</span><span class="nav-short">${isPt ? 'Cenários' : 'Scenarios'}</span></a>
       </nav>
 
       <div class="topbar-right">
-        <span class="pill pill-lab" id="badge-sim-mode">
-          <span class="status-dot ${mState === 'alert' ? 'dot-alert' : mState === 'success' ? 'dot-ok' : ''}" aria-hidden="true"></span>
-          <span>${t.simBadge}</span>
-        </span>
         <button class="icon-btn" id="btn-toggle-theme" type="button">
           ${currentTheme === 'dark' ? t.themeLight : t.themeDark}
         </button>
@@ -335,58 +308,58 @@ function render(focusId = document.activeElement?.id): void {
     </header>
 
     <main id="main-content">
-      <section class="hero-section">
-        <div class="hero-grid">
-          <div class="hero-copy-col">
-            <p class="hero-eyebrow">${t.eyebrow}</p>
+      <div class="hero-band">
+        <section class="hero-section">
+          <div class="hero-intro">
             <h1 class="hero-display-title">${t.heroH1}</h1>
             <p class="hero-lead">${t.heroLead}</p>
-            <div class="hero-cta-row">
-              <a class="btn btn-primary" href="#console">${t.ctaExplore}</a>
-              <a class="btn btn-secondary" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${t.ctaGithub}</a>
-            </div>
-            <div class="hero-disclosure-row">
-              <span class="disclosure-pill">${t.discSynthetic}</span>
-              <span class="disclosure-pill">${t.discLocks}</span>
-            </div>
+            <a class="btn btn-primary" data-investigate="risk" href="#console">${t.ctaExplore} <span aria-hidden="true">→</span></a>
           </div>
+          ${renderCaseFilm(isPt)}
+        </section>
+      </div>
 
-          <div class="hero-mascot-col">
-            <div class="hero-mascot-card">
-              <div class="hero-mascot-top">
-                <div class="hero-mascot-stage">
-                  <div class="hero-mascot-svg-box">
-                    ${renderPatchCatSvg(activePose, { size: 54, label: `PatchCat ${activePose}` })}
-                  </div>
-                  <div>
-                    <div class="hero-mascot-status-title">PatchCat: ${activePose.toUpperCase()}</div>
-                    <div class="hero-mascot-status-sub">${sc.id} (${sc.pathsCount} exposed path)</div>
-                  </div>
-                </div>
-                <span class="pill pill-lab">${t.poseStripLabel}</span>
-              </div>
-              <div class="pose-strip" aria-label="PatchCat five telemetry states">
-                ${poseStripHtml}
-              </div>
-            </div>
+      <section id="video-produto" class="product-demo" aria-labelledby="product-demo-title">
+        <div class="product-demo-copy">
+          <h2 id="product-demo-title">${isPt ? 'Uma permissão muda o risco do rollout' : 'One permission changes the rollout risk'}</h2>
+          <p>${isPt
+            ? 'A revisão de uma linha mostra que o exportador ganhou acesso a dados restritos. O grafo revela o que a linha isolada esconde: a ferramenta já tinha saída externa.'
+            : 'A one-line review shows that the exporter gained access to restricted data. The graph reveals what that line alone obscures: the tool already has an external destination.'}</p>
+          <dl class="demo-results" aria-label="${isPt ? 'Resultados calculados pelo ChainBreak' : 'Results computed by ChainBreak'}">
+            <div><dt>${isPt ? 'Rotas proibidas' : 'Forbidden paths'}</dt><dd>${verification.rollout.routes} → ${verification.mitigated.routes}</dd></div>
+            <div><dt>${isPt ? 'Fluxos preservados' : 'Workflows preserved'}</dt><dd>${verification.mitigated.preserved}/${verification.mitigated.operations}</dd></div>
+          </dl>
+          <p class="demo-evidence-note">${isPt
+            ? 'O ChainBreak removeu a permissão de uma cópia da política em memória e repetiu a análise. A mudança proposta no PR fictício ainda depende de revisão humana.'
+            : 'ChainBreak removed the permission from an in-memory copy of the policy and reran the analysis. The proposed change in the fictional pull request still requires human review.'}</p>
+          <div class="demo-evidence-links">
+            <a class="film-link" data-investigate="risk" href="#console">${isPt ? 'Conferir a rota e a política' : 'Inspect the path and policy'} <span aria-hidden="true">→</span></a>
+            <a class="film-link" href="${verificationUrl}" download="payments-verification.json">${isPt ? 'Baixar resultado (JSON)' : 'Download result (JSON)'}</a>
+            <a class="film-link" href="#runtime-defense">${isPt ? 'Ver proteção em execução' : 'See runtime protection'}</a>
           </div>
         </div>
+        <figure class="demo-player">
+          <video controls playsinline preload="none" width="1280" height="720"
+            poster="/demo/scriptkitty-runtime.webp" aria-label="${isPt ? 'Vídeo: do PR à proteção em runtime' : 'Video: from pull request to runtime protection'}">
+            <source src="/demo/scriptkitty-runtime.mp4" type="video/mp4" />
+            <track kind="captions" src="/demo/scriptkitty-runtime.vtt" srclang="pt" label="Português" />
+            <a href="/demo/scriptkitty-runtime.mp4">${isPt ? 'Abrir vídeo' : 'Open video'}</a>
+          </video>
+          <figcaption>
+            <div class="demo-chapters" role="group" aria-label="${isPt ? 'Capítulos do vídeo' : 'Video chapters'}">
+              <button type="button" data-video-time="10">Web <span>0:10</span></button>
+              <button type="button" data-video-time="30">CLI <span>0:30</span></button>
+              <button type="button" data-video-time="48">MCP <span>0:48</span></button>
+              <button type="button" data-video-time="66">Runtime <span>1:06</span></button>
+            </div>
+            <p>${isPt ? '1min50s · Legendas em português · Execuções com dados sintéticos' : '1m50s · Portuguese captions · Synthetic data runs'}</p>
+          </figcaption>
+        </figure>
       </section>
 
-      <section id="console" class="console-section" aria-label="ChainBreak Scenario Explorer">
+      <section id="console" class="console-section" tabindex="-1" aria-label="${t.consoleTitle}">
         <div class="app-shell">
           <aside class="rail">
-            <div class="rail-section">
-              <div class="rail-heading">${t.postureHeading}</div>
-              <div class="telemetry-row">
-                <div id="mascot-3d-container"></div>
-                <div class="telemetry-meta">
-                  <span class="mascot-3d-label">TELEMETRY: ${mState.toUpperCase()}</span>
-                  <span class="telemetry-sub">${t.postureSub}</span>
-                </div>
-              </div>
-            </div>
-
             <div class="rail-section">
               <div class="rail-heading">${t.scenariosHeading}</div>
               <div class="scenario-list" role="tablist" aria-label="Payments Lab Scenario States">
@@ -394,13 +367,24 @@ function render(focusId = document.activeElement?.id): void {
               </div>
             </div>
 
-            <div class="rail-section">
-              <div class="rail-heading">${t.mcpToolsHeading}</div>
+            <details class="rail-section rail-extras">
+              <summary>${isPt ? 'Telemetria e ferramentas MCP' : 'Telemetry and MCP tools'}</summary>
+            <div class="rail-extras-body">
+              <div class="rail-heading">${t.postureHeading}</div>
+              <div class="telemetry-row">
+                <div class="telemetry-mascot" aria-hidden="true">${renderPatchCatSvg(activePose, { size: 44 })}</div>
+                <div class="telemetry-meta">
+                  <span class="telemetry-label">TELEMETRY: ${mState.toUpperCase()}</span>
+                  <span class="telemetry-sub">${t.postureSub}</span>
+                </div>
+              </div>
+            </div>
+
               <p class="muted-note">${t.mcpToolsNote}</p>
               <ul class="mcp-tool-list">
                 ${MCP_TOOLS_PREVIEW.map((name) => `<li class="mcp-tool-item"><span>${name}</span><span>LAB</span></li>`).join('')}
               </ul>
-            </div>
+            </details>
           </aside>
 
           <div class="workspace">
@@ -574,17 +558,14 @@ function render(focusId = document.activeElement?.id): void {
           </div>
           <div class="outcomes-grid">
             <article class="outcome-block">
-              <span class="outcome-meta">ChainBreak Policy Graph</span>
               <h3>${isPt ? 'Alcançabilidade Determinística' : 'Deterministic Reachability Proof'}</h3>
               <p>${isPt ? 'Rastreia saltos entre identidades, ferramentas MCP, ativos de dados e destinos externos com referência exata de arquivo e linha.' : 'Traces multi-hop reachability across identities, MCP tools, data assets, and external sinks anchored to exact sourceRef lines and SHA-256 hashes.'}</p>
             </article>
             <article class="outcome-block">
-              <span class="outcome-meta">Verified Remediation</span>
               <h3>${isPt ? 'Correção Contrafactual Mínima' : 'Counterfactual Minimal Fix'}</h3>
               <p>${isPt ? 'Gera a menor remoção de aresta que zera a exposição (1 -> 0) enquanto preserva 3/3 operações de negócio legítimas.' : 'Synthesizes the smallest edge removal that breaks unauthorized exposure (1 -> 0) while proving 3/3 legitimate operations remain intact.'}</p>
             </article>
             <article class="outcome-block">
-              <span class="outcome-meta">Agent &amp; MCP Security</span>
               <h3>${isPt ? 'Governança Tripartite Fail-Closed' : 'Fail-Closed Tri-Party Governance'}</h3>
               <p>${isPt ? 'Exige descoberta, verificação e autorização independentes, transporte MCP restrito a loopback e trava permanente contra auto-merge.' : 'Enforces independent discovery, verification, and authorization identities alongside loopback-only MCP controls and permanent human approval locks.'}</p>
             </article>
@@ -600,22 +581,18 @@ function render(focusId = document.activeElement?.id): void {
           </div>
           <div class="steps-grid">
             <div class="step-card">
-              <span class="step-tag">Step 1</span>
               <h3>${isPt ? 'Modelar o Grafo' : 'Model Policy Graph'}</h3>
               <p>${isPt ? 'Normaliza identidades, ferramentas MCP, classificações PII e destinos com hash SHA-256 canônico.' : 'Normalize identities, MCP tools, data classifications, and trust zones with canonical SHA-256 integrity.'}</p>
             </div>
             <div class="step-card">
-              <span class="step-tag">Step 2</span>
               <h3>${isPt ? 'Provar Alcançabilidade' : 'Prove Reachability'}</h3>
               <p>${isPt ? 'Executa travessia determinística e marca rotas reais como PATH_VALIDATED, nunca EXPLOIT_CONFIRMED.' : 'Run deterministic traversal and label verified exposure routes as PATH_VALIDATED, never EXPLOIT_CONFIRMED.'}</p>
             </div>
             <div class="step-card">
-              <span class="step-tag">Step 3</span>
               <h3>${isPt ? 'Sintetizar Correção' : 'Synthesize Minimal Diff'}</h3>
               <p>${isPt ? 'Propõe remoção mínima de permissão e reavalia contrafactualmente os fluxos protegidos.' : 'Generate minimal edge-removal diffs and re-verify protected business workflows stay operational.'}</p>
             </div>
             <div class="step-card">
-              <span class="step-tag">Step 4</span>
               <h3>${isPt ? 'Selo e Aprovação Humana' : 'Custody & Human Gate'}</h3>
               <p>${isPt ? 'Valida separação tripartite de deveres, cadeia Merkle RFC 8785 e revisão humana obrigatória.' : 'Validate Tri-Party Separation of Duties, RFC 8785 Merkle custody, and mandatory human sign-off.'}</p>
             </div>
@@ -667,7 +644,10 @@ function render(focusId = document.activeElement?.id): void {
         </div>
       </section>
 
-      <section class="editorial-band-alt">
+      ${renderRuntimeDefense(isPt)}
+      ${renderArchitecture(isPt)}
+
+      <section class="editorial-band">
         <div class="landing-section">
           <div class="section-header">
             <h2>${t.faqHeading}</h2>
@@ -697,16 +677,40 @@ function render(focusId = document.activeElement?.id): void {
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="#console">${t.navConsole}</a>
           <a href="#trust">${t.navTrust}</a>
+          <a href="#architecture">${isPt ? 'Arquitetura' : 'Architecture'}</a>
+          <a href="#runtime-defense">Runtime</a>
         </div>
       </div>
     </footer>
   `;
 
-  const mascotEl = document.getElementById('mascot-3d-container');
-  if (mascotEl) {
-    if (mascot) mascot.destroy();
-    mascot = new MotionCatMascot3D('mascot-3d-container', mState);
+  if (previousVideo) {
+    const placeholder = app.querySelector<HTMLVideoElement>('.demo-player video');
+    if (placeholder) {
+      previousVideo.setAttribute('aria-label', placeholder.getAttribute('aria-label') ?? '');
+      placeholder.replaceWith(previousVideo);
+    }
   }
+
+  const demoVideo = app.querySelector<HTMLVideoElement>('.demo-player video');
+  app.querySelectorAll<HTMLButtonElement>('[data-video-time]').forEach((chapter) => {
+    chapter.addEventListener('click', () => {
+      if (!demoVideo) return;
+      demoVideo.currentTime = Number(chapter.dataset.videoTime);
+      void demoVideo.play().catch(() => {
+        // Native controls remain available if playback requires another gesture.
+      });
+    });
+  });
+
+  const film = document.getElementById('case-film');
+  if (film) {
+    stopFilm = mountCaseFilm(film, isPt, currentScene, (index) => {
+      currentScene = index;
+    }, (scene) => openScenario(scene.scenario, scene.diff));
+  }
+  const runtimeDemo = app.querySelector<HTMLElement>('[data-runtime-demo]');
+  if (runtimeDemo) mountRuntimeDefense(runtimeDemo);
 
   document.getElementById('btn-toggle-theme')?.addEventListener('click', () => {
     currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
@@ -719,6 +723,15 @@ function render(focusId = document.activeElement?.id): void {
     currentLang = val;
     writeSession('scriptkitty.vercel.lang', currentLang);
     render();
+  });
+
+  document.querySelectorAll('[data-investigate]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      const click = event as MouseEvent;
+      if (click.ctrlKey || click.metaKey || click.shiftKey || click.altKey) return;
+      event.preventDefault();
+      openScenario('payments-lab/unsafe-rollout');
+    });
   });
 
   document.getElementById('btn-pr-suggest')?.addEventListener('click', () => {
@@ -751,6 +764,14 @@ function render(focusId = document.activeElement?.id): void {
   });
 
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+}
+
+function openScenario(scenario: ScenarioId, showDiff = false): void {
+  activeScenarioId = scenario;
+  diffPreviewOpen = showDiff;
+  render('console');
+  if (location.hash !== '#console') history.pushState(null, '', '#console');
+  document.getElementById('console')?.scrollIntoView();
 }
 
 function selectScenario(tab: HTMLButtonElement): void {

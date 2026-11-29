@@ -1,0 +1,47 @@
+{
+  "gitSha": "99bd2e1fa0416e2853224b07a1a6c14659b07e0d",
+  "dirty": true,
+  "checkedAt": "2026-11-29T00:43:37+00:00",
+  "command": "node scripts/verify-chainbreak-http.mjs",
+  "exitCode": 0,
+  "scope": "Synthetic payments policy and authenticated loopback MCP. Local working copy.",
+  "sourceSha256": {
+    "packages/chainbreak/src/counterfactual.ts": "928f89fdb35df512ef3e8b96939ee88939d68af997c950b20787dfa4480ae84b",
+    "packages/security-actions/src/capabilities.ts": "23ec18a9b6884d9a7872327d2c4a258367d37672f97a61b9cd7335aaa2206dcc",
+    "scripts/verify-chainbreak-http.mjs": "a2c6b3485bd00bfcf2a757021f0ada32582663c346539349ede38d800d399b57",
+    "vercel-app/src/payments-verification.json": "d8689ac731174b5665a39393c211ed207e5ab4278a801f73254c582823b9fac9"
+  },
+  "result": {
+    "transport": "MCP Streamable HTTP",
+    "host": "127.0.0.1",
+    "mode": "LAB",
+    "tools": [
+      "security.chainbreak.analyze",
+      "security.chainbreak.get",
+      "security.remediation.spec"
+    ],
+    "fixtureId": "payments-lab/unsafe-rollout",
+    "analysisId": "cb-5aa9865f971bdb2e",
+    "inputSha256": "142cdbbd10b23de6967672f56587b29a5ef028dc727213810a85cc8bcf5b3da0",
+    "finding": "PATH_VALIDATED",
+    "retrievedAfterRestart": true,
+    "verification": {
+      "status": "VERIFIED_IN_LAB",
+      "removedEdge": "e-rollout-exporter-read-pii",
+      "beforeSha256": "142cdbbd10b23de6967672f56587b29a5ef028dc727213810a85cc8bcf5b3da0",
+      "afterSha256": "3bd3a4b7d666d98ea9408d65fd4f3fada27cd304f06c729b2a82bcad7ed2dbb5",
+      "beforePaths": 1,
+      "remainingPaths": 0,
+      "operations": 3,
+      "preservedOperations": 3,
+      "evidenceMerkleRoot": "b5977a46552369401df63c0955db68b6578ce1007b35399755f822255d2a6c45",
+      "evidenceCount": 3,
+      "releaseDecision": "PENDING_HUMAN_APPROVAL"
+    },
+    "denied": {
+      "missingBearer": 401,
+      "invalidOrigin": 403,
+      "crossTenant": "FORBIDDEN"
+    }
+  }
+}

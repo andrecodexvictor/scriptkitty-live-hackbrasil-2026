@@ -14,6 +14,7 @@ import {
   validateSecurityAnalysis,
   isAllowedFixtureId,
   ChainBreakError,
+  verifyPolicyRemoval,
 } from '../dist/index.js';
 
 describe('Payments Lab Synthetic Fixtures (ChainBreak v0)', () => {
@@ -100,6 +101,18 @@ describe('Payments Lab Synthetic Fixtures (ChainBreak v0)', () => {
     assert.ok(
       analysis.legitimateOperations.every((op) => op.preserved === true),
       'All legitimate operations must remain preserved after remediation'
+    );
+  });
+
+  it('rejects a counterfactual if the original fixture digest changed after analysis', () => {
+    const analysis = analyzeFixture('payments-lab/unsafe-rollout');
+    const graph = loadFixtureGraph(analysis.fixtureId);
+    const updatedGraph = { ...graph, description: 'A different revision of the policy.' };
+    updatedGraph.declaredInputSha256 = computePolicyGraphSha256(updatedGraph);
+
+    assert.throws(
+      () => verifyPolicyRemoval(updatedGraph, analysis, analysis.remediationSpecs[0]),
+      { code: 'COUNTERFACTUAL_UNSUPPORTED' },
     );
   });
 

@@ -515,6 +515,10 @@ describe('@script-kitty/ui — Invokta MCP Streamable HTTP Live & Fallback', () 
         liveState.activeRemediationSpec?.actions[0].edgeId,
         'e-rollout-exporter-read-pii'
       );
+      assert.equal(liveState.policyVerification?.status, 'VERIFIED_IN_LAB');
+      assert.equal(liveState.policyVerification?.remainingPaths, 0);
+      assert.equal(liveState.policyVerification?.preservedOperations, 3);
+      assert.equal(liveState.policyVerification?.releaseDecision, 'PENDING_HUMAN_APPROVAL');
 
       // Token must NEVER leak in serialized dashboard state or audit log
       const serialized = JSON.stringify(liveState);

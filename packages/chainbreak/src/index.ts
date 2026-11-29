@@ -8,3 +8,4 @@ export * from './crypto.js';
 export * from './reachability.js';
 export * from './remediation.js';
 export * from './analyzer.js';
+export * from './counterfactual.js';

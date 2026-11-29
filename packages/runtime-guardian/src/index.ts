@@ -5,6 +5,8 @@
 
 // Types & Contracts
 export * from './types.js';
+export * from './traffic-guard.js';
+export * from './traffic-http.js';
 
 // Tool Poisoning Defense
 export {

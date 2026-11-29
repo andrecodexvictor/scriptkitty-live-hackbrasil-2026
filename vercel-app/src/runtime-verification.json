@@ -1,0 +1,50 @@
+{
+  "mode": "LAB_ENFORCE",
+  "transport": "HTTP_LOOPBACK",
+  "fixture": "payments-lab",
+  "signalsRequired": [
+    "DECOY_TOUCHED",
+    "POLICY_DENIED"
+  ],
+  "blockSeconds": 30,
+  "fingerprint": "13d75cfb0224…",
+  "trace": [
+    {
+      "event": "LEGITIMATE_BASELINE",
+      "httpStatus": 200
+    },
+    {
+      "event": "DECOY_SERVED",
+      "httpStatus": 200
+    },
+    {
+      "event": "DECOY_ALONE_CANNOT_BLOCK",
+      "httpStatus": 200
+    },
+    {
+      "event": "VERIFIED_POLICY_DENY",
+      "httpStatus": 403
+    },
+    {
+      "event": "TEMPORARY_BLOCK",
+      "httpStatus": 429
+    },
+    {
+      "event": "LEGITIMATE_CLIENT_UNAFFECTED",
+      "httpStatus": 200
+    },
+    {
+      "event": "OTHER_TENANT_UNAFFECTED",
+      "httpStatus": 200
+    },
+    {
+      "event": "FORGED_IDENTITY_IGNORED",
+      "httpStatus": 401
+    },
+    {
+      "event": "BLOCK_EXPIRED",
+      "httpStatus": 200
+    }
+  ],
+  "productionTested": false
+}

@@ -1,0 +1,28 @@
+WEBVTT
+
+00:00:00.100 --> 00:00:04.900
+ScriptKitty Live. Web, CLI e MCP no mesmo caso de pagamentos.
+
+00:00:05.100 --> 00:00:11.900
+Web simulada. Uma leitura restrita e uma saída externa criam uma rota que a revisão de uma linha pode perder.
+
+00:00:12.100 --> 00:00:17.900
+O grafo liga o agente à ferramenta, aos dados e ao destino. Cada salto tem uma referência de política.
+
+00:00:18.100 --> 00:00:24.900
+A proposta remove só a leitura restrita. O diff fica sujeito à revisão humana.
+
+00:00:25.100 --> 00:00:33.900
+CLI. O motor calcula uma rota proibida e mostra a cadeia, a linha de política e a proposta de remoção.
+
+00:00:34.100 --> 00:00:39.900
+Na configuração mitigada, o CLI confirma zero rotas proibidas e três fluxos legítimos preservados.
+
+00:00:40.100 --> 00:00:45.400
+MCP. O cliente chama a ferramenta de análise no servidor local para os dois cenários.
+
+00:00:45.600 --> 00:00:50.900
+O servidor devolve o mesmo resultado da linha de comando: uma rota antes e zero depois, com três fluxos preservados.
+
+00:00:51.100 --> 00:00:56.900
+Uma evidência, três modos de acesso. A decisão de aprovar o rollout continua com a equipe.

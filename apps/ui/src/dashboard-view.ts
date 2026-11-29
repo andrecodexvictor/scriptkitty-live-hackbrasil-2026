@@ -920,6 +920,15 @@ function renderPanelsHtml(
                 <span class="kv-label">Governance Locks</span>
                 <span class="kv-value mono">requiresHumanApproval: true · autoApplyAllowed: false · mergeAllowed: false · deployAllowed: false</span>
               </div>
+              ${state.prSuggestion.policyVerification ? `
+                <div class="kv-row">
+                  <span class="kv-label">MCP LAB verification</span>
+                  <span class="kv-value mono">${escapeHtml(state.prSuggestion.policyVerification.status)} · ${escapeHtml(state.prSuggestion.policyVerification.releaseDecision)}</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">Evidence Merkle root</span>
+                  <span class="kv-value mono">${escapeHtml(state.prSuggestion.policyVerification.evidenceMerkleRoot)}</span>
+                </div>` : ''}
             </div>
             <pre class="diff-pre">${formatUnifiedDiffHtml(state.prSuggestion.unifiedDiff)}</pre>
           </section>`
@@ -1227,6 +1236,12 @@ function renderEditorialSectionsHtml(state: DashboardState): string {
             </div>
           </div>
         </div>
+        <details class="faq-item" id="architecture">
+          <summary>${isPt ? 'Arquitetura do harness' : isEs ? 'Arquitectura del harness' : 'Harness architecture'}</summary>
+          <p>ScriptKitty Live · Web / CLI / MCP Gateway → PatchCat → ChainBreak / Continuous Audit / Verified Remediation / Agent &amp; MCP Security</p>
+          <p>ChainBreak → Evidence Ledger → ${isPt ? 'Triagem consultiva → Revisão humana → Gate de entrega' : isEs ? 'Clasificación consultiva → Revisión humana → Control de entrega' : 'Advisory triage → Human review → Release gate'}</p>
+          <p><a href="${REPO_URL}#6-technical-architecture">${isPt ? 'Diagrama técnico e integrações' : isEs ? 'Diagrama técnico e integraciones' : 'Technical diagram and integrations'}</a></p>
+        </details>
       </div>
     </section>
 

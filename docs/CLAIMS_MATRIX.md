@@ -1,5 +1,7 @@
 # ScriptKitty Live — Claims Matrix & Evidence Mapping (Hack Brasil 2026)
 
+See [current delivery evidence](ESTADO_DA_ENTREGA.md) for the scope verified on this revision and the items that remain open.
+
 **Product:** ScriptKitty Live  
 **Agent:** PatchCat  
 **Primary Capability:** ChainBreak (Deterministic Policy-Graph & Attack-Path Reachability)  

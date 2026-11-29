@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="assets/brand/patchcat-lockup-horizontal.svg" alt="ScriptKitty Live — PatchCat Autonomous Security Verification" width="540" />
+  <img src="vercel-app/public/brand/favicon.svg" alt="PatchCat" width="76" />
 </p>
 
 <h1 align="center">ScriptKitty Live</h1>
 
 <p align="center">
-  <strong>Security that sees the whole attack path — Deterministic Policy-Graph Verification (ChainBreak), Verified Remediation &amp; Agent / MCP Runtime Defense, powered by PatchCat.</strong>
+  <strong>Review agent and MCP permissions before rollout. Trace the route a change opens and test whether the fix preserves legitimate workflows.</strong>
 </p>
 
 <p align="center">
@@ -24,6 +24,48 @@
 
 ---
 
+## Run the submission demo
+
+Use Node.js 24 from the repository root.
+
+```sh
+npm --prefix vercel-app ci
+npm --prefix vercel-app test
+npm --prefix vercel-app run build
+npm --prefix vercel-app run preview -- --host 127.0.0.1
+```
+
+Open the address printed by Vite. Use **Modelar → Detectar → Mitigar → Verificar** to follow the synthetic payments case. Choose **Abrir no explorador** to inspect the policy references and the proposed diff. This walkthrough runs in the browser with synthetic data and keeps release approval with a human reviewer.
+
+The landing includes [an animated product recording in 720p60](vercel-app/public/demo/scriptkitty-runtime.mp4) and a summary of the ChainBreak engine result. After `npm ci` at the repository root, reproduce that result with:
+
+```sh
+npm run build -w @script-kitty/contracts -w @script-kitty/chainbreak
+node scripts/verify-payments-case.mjs
+```
+
+The [frontend snapshot](vercel-app/src/payments-verification.json) is the output of that command. It compares synthetic fixtures in laboratory mode.
+
+After the CLI and MCP workspaces are compiled, reproduce the remaining two scenes from the product recording:
+
+```sh
+node apps/cli/dist/index.js chainbreak payments-lab/unsafe-rollout --db :memory: --remediate
+node apps/cli/dist/index.js chainbreak payments-lab/remediated --db :memory:
+node scripts/demo-chainbreak-mcp.mjs
+node scripts/verify-chainbreak-http.mjs
+npm run demo:runtime
+```
+
+The CLI and both MCP transports can verify the proposed permission removal on a copy of the original policy. The report includes before and after policy digests, the evidence Merkle root, and a pending human release decision.
+
+The runtime trial serves an HTTP honeypot and correlates the visit with a verified policy denial. A pseudonymous session fingerprint receives a temporary `429` in LAB while legitimate traffic keeps receiving `200`. The ingress defaults to observation for pilot evaluation. [Runtime design and adoption](docs/DEFESA_RUNTIME.md)
+
+The [ScriptKitty domain skills](skills/README.md) cover 24 review domains, four evidence integrations, and the product’s policy, mitigation, MCP, and evidence workflows. See the [delivery status](docs/ESTADO_DA_ENTREGA.md) for validated scope and open items.
+
+The [Antigravity blueprint](docs/antigravity/README.md) maps the original specification to the current implementation and the acceptance evidence.
+
+See the [Hack Brasil submission sheet](docs/SUBMISSAO_HACK_BRASIL.md) for the form copy, the team video script, and the publication checklist.
+
 ## 1. The Problem
 
 Modern engineering teams face two compounding security blind spots:
@@ -34,7 +76,7 @@ Modern engineering teams face two compounding security blind spots:
 
 ## 2. The Solution: ScriptKitty Live & PatchCat
 
-**ScriptKitty Live** pairs **PatchCat** (our observant autonomous security operator) with four deterministic, fail-closed capabilities:
+**ScriptKitty Live** pairs **PatchCat** (the security assistant) with four deterministic, fail-closed capabilities:
 
 - **ChainBreak (Primary Capability — Policy-Graph & Attack-Path Reachability):** Models identities, agents, MCP tools, APIs, services, data assets, and external destinations. ChainBreak proves multi-hop attack paths deterministically (`PATH_VALIDATED`, never overclaiming live production exploitation `EXPLOIT_CONFIRMED`), citing exact policy `sourceRef` lines and SHA-256 input digests (`inputSha256`).
 - **Verified Remediation:** Synthesizes minimal counterfactual permission diffs (`REMOVE_EDGE`) that eliminate unauthorized attack paths (`1 -> 0`) while mathematically proving all legitimate business workflows remain intact (`3/3`), alongside AppSec code reproduction and patching (`CWE-89` SQLi, `CWE-78` CMDi, `CWE-639` IDOR) inside an env-scrubbed offline Node subprocess sandbox (`ProcessSandbox`: `NO_PROXY=*`, `shell: false`, `1 MiB` output cap — rather than OS/container isolation) with automatic rollback on regression.
@@ -50,7 +92,7 @@ Modern engineering teams face two compounding security blind spots:
 | **`payments-lab/baseline`** | Compliant baseline: support agent reads profile; finance service processes payments in isolated scope | **`0`** | **`3 / 3` Preserved** (`true`) | Clean (`0` violations) | `inputSha256: 76c07c43...` · `evidence/chainbreak-baseline.json` |
 | **`payments-lab/unsafe-rollout`** | Candidate rollout grants `mcp_tool:report-exporter` `can_read` on `data_asset:customer-payment-pii` | **`1`** (`P1` breach chain to `external-report-sink`) | **`3 / 3` Preserved** (`true`) | **`PATH_VALIDATED`** *(never `EXPLOIT_CONFIRMED`)* | Violates `NO_RESTRICTED_DATA_EXTERNAL_TRANSFER` via `e-rollout-exporter-read-pii` (`report-exporter-rollout.yaml#L24`) · `evidence/chainbreak-unsafe.json` |
 | **`payments-lab/remediated`** | Minimal counterfactual fix (`REMOVE_EDGE` on `e-rollout-exporter-read-pii`, `requiresHumanApproval: true`) | **`0`** (`1 -> 0` delta) | **`3 / 3` Preserved** (`true`) | Remediated (`0` violations) | Preserves `op-finance-process-payments`, `op-non-sensitive-export`, `op-support-read-profile` · `evidence/chainbreak-remediated.json` |
-| **`payments-lab/negative-control`** | Mismatched edge types, incompatible tenant scope, and unsatisfied conditions | **`0`** | **`3 / 3` Preserved** (`true`) | **`0` False Positives** | Proves arbitrary call sequences do not trigger false leaks |
+| **`payments-lab/negative-control`** | Mismatched edge types, incompatible tenant scope, and unsatisfied conditions | **`0`** | **`0 / 0`** (no workflows defined) | **`0` Forbidden Paths** | Proves arbitrary call sequences do not trigger false leaks |
 
 ---
 
@@ -104,7 +146,58 @@ npm run gates
 
 ## 6. Technical Architecture
 
-The diagram below shows how **ScriptKitty Live** and **PatchCat** (brand identity in [`assets/brand/patchcat-lockup-horizontal.svg`](assets/brand/patchcat-lockup-horizontal.svg)) unify the interactive console, loopback MCP Streamable HTTP action engine, deterministic **ChainBreak** analyzer, sandboxed verification engines, and RFC 8785 Merkle release gate:
+**ScriptKitty Live is a cybersecurity domain harness.** PatchCat coordinates security review, ChainBreak evaluates policy reachability, and deterministic checks produce the evidence for a human release decision. Web, CLI, and MCP are entry points for that workflow.
+
+### Proposed architecture · Product capabilities
+
+```mermaid
+flowchart TD
+  TEAM["Companies, developers, and external agents"] --> LIVE["ScriptKitty Live"]
+  LIVE --> ENTRY["MCP Gateway / API / Dashboard"]
+  ENTRY --> CAT["PatchCat · Security Agent"]
+  CAT --> CB["ChainBreak"]
+  CAT --> AUDIT["Continuous Audit"]
+  CAT --> REM["Verified Remediation"]
+  CAT --> AGENT["Agent & MCP Security"]
+  CAT --> RUNTIME["Runtime Guardian · HTTP defense"]
+  CAT -.-> EXP["Harness² · Experimental optimization"]
+  CB --> ENGINES["Security Engines & Tools"]
+  AUDIT --> ENGINES
+  REM --> ENGINES
+  AGENT --> ENGINES
+  CB --> PROOF["Verifiable evidence and outcomes"]
+  AUDIT --> PROOF
+  REM --> PROOF
+  AGENT --> PROOF
+  RUNTIME --> PROOF
+  ENGINES --> S["Mantis · OWASP · Scanners · Cloudflare"]
+  ENGINES --> Q["Quality Engine · Factory Trust"]
+  ENGINES --> C["Company Brain · Invokta Action Engines"]
+```
+
+### Proposed architecture · Finding to release review
+
+```mermaid
+flowchart TD
+  TEAM["Developers and external agents"] --> MCP["ScriptKitty MCP Gateway"]
+  MCP --> ACTIONS["Invokta Action Engines"]
+  ACTIONS --> CAT["PatchCat · Security Agent"]
+  CONTEXT["Company Brain"] --> CAT
+  EXP["Harness² · Experimental"] -.-> CAT
+  CAT --> CB["ChainBreak"]
+  CAT --> AUDIT["Continuous Audit"]
+  CAT --> REM["Verified Remediation"]
+  CB --> SIGNALS["Mantis · OWASP · Scanners"]
+  SIGNALS --> LEDGER["Evidence Ledger"]
+  LEDGER --> JEV["JEV-as-a-Judge"]
+  JEV --> REVIEW["Human review and prioritization"]
+  REVIEW --> QUALITY["Quality Engine · Factory Trust"]
+```
+
+The payments workflow runs in `LAB` through the local Action Engine, ChainBreak, tenant-isolated Company Brain storage, evidence bundle verification, and review of an in-memory proposal. The public web showcases the same fixture and engine-generated snapshot. Invokta and remote provider connections need configuration and independent verification. Harness² is experimental. [Architecture contracts](docs/antigravity/01_ARQUITETURA_TECNICA.md) · [Delivery status](docs/ESTADO_DA_ENTREGA.md)
+
+<details>
+<summary>Local implementation and package mapping</summary>
 
 ```mermaid
 flowchart LR
@@ -127,6 +220,8 @@ flowchart LR
 ```
 
 *(Note on internal package provenance: internal workspace packages `@script-kitty/jev-judge`, `@script-kitty/company-context`, `@script-kitty/security-actions`, and `@script-kitty/adapters` implement clean-room TypeScript contracts and wire adapters documented in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md), [`PROVENANCE.md`](PROVENANCE.md), and [`NOTICE.md`](NOTICE.md).)*
+
+</details>
 
 ---
 

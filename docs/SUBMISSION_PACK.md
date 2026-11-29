@@ -8,6 +8,8 @@
 **Public Live Preview URL:** `[Pending Public Deploy — HUMAN_APPROVAL_REQUIRED]`  
 **Public Team Video URL:** `[Pending 4-Person Team Video Upload — HUMAN_APPROVAL_REQUIRED]`
 
+Use a [ficha atual de submissão](SUBMISSAO_HACK_BRASIL.md) para preencher o formulário e gravar a apresentação alinhada à landing.
+
 > [!WARNING]
 > **DO NOT SUBMIT THE PORTAL FORM UNTIL ALL ITEMS IN SECTION 5 ARE COMPLETED BY THE HUMAN TEAM.**  
 > In compliance with Hack Brasil 2026 rules and our honest evidence discipline ([`CLAIMS_MATRIX.md`](CLAIMS_MATRIX.md)):

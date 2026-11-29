@@ -1,0 +1,170 @@
+[
+  {
+    "id": "security-architecture",
+    "category": "APPSEC",
+    "skill": "scriptkitty-architecture",
+    "title": "Arquitetura e modelo de ameaças"
+  },
+  {
+    "id": "security-identity",
+    "category": "APPSEC",
+    "skill": "scriptkitty-identity",
+    "title": "Autenticação, tokens e sessões"
+  },
+  {
+    "id": "security-authorization",
+    "category": "APPSEC",
+    "skill": "scriptkitty-authorization",
+    "title": "Autorização e isolamento de tenant"
+  },
+  {
+    "id": "security-web",
+    "category": "APPSEC",
+    "skill": "scriptkitty-web",
+    "title": "Navegador e fronteiras web"
+  },
+  {
+    "id": "security-api",
+    "category": "APPSEC",
+    "skill": "scriptkitty-api",
+    "title": "APIs, contratos e mensageria"
+  },
+  {
+    "id": "security-input",
+    "category": "APPSEC",
+    "skill": "scriptkitty-input",
+    "title": "Entradas, parsers e comandos"
+  },
+  {
+    "id": "security-crypto-secrets",
+    "category": "APPSEC",
+    "skill": "scriptkitty-crypto-secrets",
+    "title": "Criptografia, segredos e transporte"
+  },
+  {
+    "id": "security-data-privacy",
+    "category": "APPSEC",
+    "skill": "scriptkitty-data-privacy",
+    "title": "Dados, bancos e privacidade"
+  },
+  {
+    "id": "security-language-frameworks",
+    "category": "APPSEC",
+    "skill": "scriptkitty-language-frameworks",
+    "title": "Linguagens e frameworks"
+  },
+  {
+    "id": "security-mobile",
+    "category": "APPSEC",
+    "skill": "scriptkitty-mobile",
+    "title": "Aplicações mobile"
+  },
+  {
+    "id": "security-operations",
+    "category": "APPSEC",
+    "skill": "scriptkitty-operations",
+    "title": "Operações e observabilidade"
+  },
+  {
+    "id": "security-abuse-business",
+    "category": "APPSEC",
+    "skill": "scriptkitty-abuse-business",
+    "title": "Lógica de negócio e disponibilidade"
+  },
+  {
+    "id": "security-payments",
+    "category": "APPSEC",
+    "skill": "scriptkitty-payments",
+    "title": "Pagamentos e integrações financeiras"
+  },
+  {
+    "id": "security-verification",
+    "category": "APPSEC",
+    "skill": "scriptkitty-verification",
+    "title": "Verificação de controles"
+  },
+  {
+    "id": "security-desktop",
+    "category": "APPSEC",
+    "skill": "scriptkitty-desktop",
+    "title": "Aplicações desktop"
+  },
+  {
+    "id": "security-ai-agents",
+    "category": "AGENTSEC_MCP",
+    "skill": "scriptkitty-ai-agents",
+    "title": "Agentes, RAG, memória e ferramentas"
+  },
+  {
+    "id": "security-supply-chain",
+    "category": "SUPPLY_CHAIN",
+    "skill": "scriptkitty-supply-chain",
+    "title": "Dependências e cadeia de software"
+  },
+  {
+    "id": "security-ci-cd",
+    "category": "SUPPLY_CHAIN",
+    "skill": "scriptkitty-ci-cd",
+    "title": "CI/CD e fronteiras de build"
+  },
+  {
+    "id": "security-vulnerability-management",
+    "category": "SUPPLY_CHAIN",
+    "skill": "scriptkitty-vulnerability-management",
+    "title": "Triagem e gestão de vulnerabilidades"
+  },
+  {
+    "id": "security-cloud-infrastructure",
+    "category": "CLOUD_CLOUDFLARE",
+    "skill": "scriptkitty-cloud-infrastructure",
+    "title": "Nuvem, IAM e serviços gerenciados"
+  },
+  {
+    "id": "security-embedded",
+    "category": "CLOUD_CLOUDFLARE",
+    "skill": "scriptkitty-embedded",
+    "title": "Dispositivos e firmware"
+  },
+  {
+    "id": "security-containers-kubernetes",
+    "category": "CLOUD_CLOUDFLARE",
+    "skill": "scriptkitty-containers-kubernetes",
+    "title": "Contêineres e Kubernetes"
+  },
+  {
+    "id": "security-infrastructure-as-code",
+    "category": "CLOUD_CLOUDFLARE",
+    "skill": "scriptkitty-infrastructure-as-code",
+    "title": "Infraestrutura como código e estado"
+  },
+  {
+    "id": "security-detection-response",
+    "category": "CLOUD_CLOUDFLARE",
+    "skill": "scriptkitty-detection-response",
+    "title": "Detecção, resposta e recuperação"
+  },
+  {
+    "id": "codex-sarif",
+    "category": "INTEGRATION",
+    "skill": "scriptkitty-codex-sarif",
+    "title": "OpenAI Codex Security"
+  },
+  {
+    "id": "cloudflare-evidence",
+    "category": "INTEGRATION",
+    "skill": "scriptkitty-cloudflare-evidence",
+    "title": "Cloudflare Security Center"
+  },
+  {
+    "id": "mantis-findings",
+    "category": "INTEGRATION",
+    "skill": "scriptkitty-mantis-findings",
+    "title": "Google Mantis"
+  },
+  {
+    "id": "kali-lab-evidence",
+    "category": "INTEGRATION",
+    "skill": "scriptkitty-kali-lab-evidence",
+    "title": "Kali MCP em laboratório"
+  }
+]

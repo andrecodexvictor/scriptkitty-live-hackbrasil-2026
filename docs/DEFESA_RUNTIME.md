@@ -15,6 +15,8 @@ flowchart LR
   TTL --> LOG["Recibo da decisão e expiração"]
 ```
 
+O ingresso em memória descrito abaixo também tem uma opção de integração via hub MCP com estado persistente, sensor PostgreSQL, política por empresa e revisão de falsos positivos. [Integração com o hub defensivo](HUB_DEFENSIVO.md)
+
 ## Comportamento verificado
 
 | Etapa | Comportamento |

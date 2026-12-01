@@ -1,0 +1,22 @@
+[Unit]
+Description=ScriptKitty defensive MCP hub
+After=local-fs.target
+
+[Service]
+User=scriptkitty
+Group=scriptkitty
+WorkingDirectory=/opt/scriptkitty
+ExecStart=/usr/bin/env node /opt/scriptkitty/scripts/defense-hub.mjs /var/lib/scriptkitty/hub
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+StateDirectory=scriptkitty
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

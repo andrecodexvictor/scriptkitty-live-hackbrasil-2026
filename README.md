@@ -24,6 +24,18 @@
 
 ---
 
+## Hub defensivo para empresas
+
+O hub reúne revisão de permissões no desenvolvimento e resposta a incidentes do aplicativo em um endpoint MCP autenticado. No exemplo do checkout, uma visita à isca e uma recusa real do PostgreSQL identificam a sessão a restringir. O histórico da empresa explica a decisão, mantém o prazo após um reinício e incorpora a revisão de falsos positivos.
+
+```sh
+npm ci
+npm run build
+npm run demo:hub
+```
+
+O piloto começa em observação. A demo exercita a contenção em laboratório. [Instalação, papéis MCP, sensor PostgreSQL e política da empresa](docs/HUB_DEFENSIVO.md)
+
 ## Run the submission demo
 
 Use Node.js 24 from the repository root.
@@ -169,7 +181,9 @@ flowchart TD
   AUDIT --> PROOF
   REM --> PROOF
   AGENT --> PROOF
-  RUNTIME --> PROOF
+  RUNTIME --> HUB["Hub MCP · ingresso, recusa PostgreSQL e política da empresa"]
+  HUB --> MEMORY["Memória SQLite · restrições, evidências e revisão"]
+  MEMORY --> PROOF
   ENGINES --> S["Mantis · OWASP · Scanners · Cloudflare"]
   ENGINES --> Q["Quality Engine · Factory Trust"]
   ENGINES --> C["Company Brain · Invokta Action Engines"]

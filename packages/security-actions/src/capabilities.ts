@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod';
+import { runtimeDefenseCapabilities } from './runtime-capabilities.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -29,6 +30,7 @@ import {
 } from '../../evidence/dist/index.js';
 import {
   CompanyBrainStore,
+  type DefenseMemory,
   CompanyContextError,
   TenantIsolationError,
 } from '../../company-context/dist/index.js';
@@ -94,6 +96,7 @@ export interface ExternalAdapterStatus {
 }
 
 export interface CreateSecurityActionEngineOptions {
+  defenseMemory?: DefenseMemory;
   name?: string;
   version?: string;
   store?: CompanyBrainStore;
@@ -1471,7 +1474,10 @@ export function createSecurityActionRuntime(
   const engine = createEngine({
     name: engineName,
     version: engineVersion,
-    capabilities: [
+    capabilities: options.defenseMemory ? [
+      analyzeCapability, getCapability, remediationSpecCapability, evidenceGetCapability,
+      ...runtimeDefenseCapabilities(options.defenseMemory),
+    ] : [
       analyzeCapability,
       getCapability,
       judgeEvaluateCapability,

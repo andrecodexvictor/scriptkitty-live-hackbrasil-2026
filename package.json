@@ -18,7 +18,9 @@
     "demo:live": "node scripts/start-live-demo.mjs",
     "demo:runtime": "node scripts/demo-runtime-defense.mjs",
     "cli": "npm run start --workspace=apps/cli",
-    "mcp": "npm run start --workspace=apps/mcp-server"
+    "mcp": "npm run start --workspace=apps/mcp-server",
+    "hub": "node scripts/defense-hub.mjs",
+    "demo:hub": "node scripts/demo-defense-hub.mjs"
   },
   "keywords": [
     "security",
@@ -33,5 +35,8 @@
   "license": "MIT",
   "dependencies": {
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.15"
   }
 }

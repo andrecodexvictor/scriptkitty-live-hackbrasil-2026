@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createSecurityActionRuntime, startMcpHttpServer } from '@script-kitty/security-actions';
+import { agentCatalog } from './edge/agent-catalog.mjs';
 import { accessControl } from './edge/access.mjs';
 
 const limit = 65536;
@@ -13,6 +14,7 @@ const config = {
   publicDemo: true,
   mode: 'LAB',
   mcpUrl: '/mcp',
+  agentUrl: '/agent/mcp',
   defaultFixture: 'payments-lab/baseline',
   productionTested: false,
   deployAllowed: false,
@@ -44,7 +46,9 @@ function bridge(url, token, allowed) {
   api
     .route('/')
     .post(express.json({ limit, inflate: false }), forward)
-    .delete(forward);
+    .delete(forward)
+    // Streamable HTTP permits 405 when the server does not push unsolicited events.
+    .get((req, res) => res.set('Allow', 'POST, DELETE').status(405).end());
   async function forward(req, res) {
     const headers = new Headers({
       Authorization: 'Bearer ' + token,
@@ -117,7 +121,7 @@ export async function startPublicDemo(env = process.env) {
     jevProvider: new MockTypeSafeJevProvider(),
     dbPath: ':memory:',
   });
-  let mcp, server;
+  let mcp, agents, server;
   const close = async () => {
     if (server?.listening) {
       const stopped = once(server, 'close');
@@ -125,13 +129,13 @@ export async function startPublicDemo(env = process.env) {
       server.closeAllConnections();
       await stopped;
     }
-    await mcp?.close();
+    await Promise.all([mcp?.close(), agents?.close()]);
     runtime.close();
   };
   try {
-    mcp = await startMcpHttpServer(runtime.engine, {
+    const options = {
       host: '127.0.0.1',
-      port: Number(env.MCP_PORT ?? 3847),
+
       maxRequestBodyBytes: limit,
       rateLimit: { maxRequests: 6000, windowMs: 60000 },
       tokens: {
@@ -148,7 +152,11 @@ export async function startPublicDemo(env = process.env) {
           ],
         },
       },
-    });
+    };
+    mcp = await startMcpHttpServer(runtime.engine, { ...options, port: Number(env.MCP_PORT ?? 3847) });
+    const catalog = agentCatalog(runtime.engine);
+    agents = await startMcpHttpServer(catalog, { ...options, port: 0 });
+    app.use(config.agentUrl, bridge(agents.url, token, new Set(catalog.list().map((tool) => tool.id))));
     app.use('/mcp', bridge(mcp.url, token, new Set(runtime.engine.list().map((c) => c.id))));
     app.get(/^\/console$/, (req, res) => res.redirect(301, '/console/'));
     app.use('/console', site('../apps/ui/dist/'));

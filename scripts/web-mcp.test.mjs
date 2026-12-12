@@ -4,16 +4,17 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startPublicDemo } from './serve-public-demo.mjs';
 
-test('official MCP client verifies all eight tools through the web gateway', async () => {
+for (const route of ['/mcp','/agent/mcp']) test('official SDK verifies all eight tools via ' + route, async () => {
   const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0 });
   const origin = 'http://127.0.0.1:' + demo.port;
-  const endpoint = new URL('/mcp', origin);
+  const endpoint = new URL(route, origin);
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { Origin: origin } },
   });
   const client = new Client({ name: 'scriptkitty-web-test', version: '1.0' });
   const used = new Set();
   async function call(name, args = {}) {
+    if(route==='/agent/mcp') name='scriptkitty_'+name.slice('security.'.length).replaceAll('.','_');
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, name);
     assert.ok(result.structuredContent, name);

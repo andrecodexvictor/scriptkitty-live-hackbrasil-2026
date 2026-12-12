@@ -1,11 +1,13 @@
 # ScriptKitty Live · Pacote de skills de domínio
 
-O pacote cobre os **24 domínios** registrados no catálogo embutido do ScriptKitty. São **33 skills** ao incluir quatro fluxos do produto, quatro integrações de evidência e o seletor de domínios. As skills guiam revisões defensivas de artefatos, testes de controle e decisões de mitigação com aprovação humana.
+O pacote cobre os **24 domínios** registrados no catálogo embutido do ScriptKitty. São **34 skills** ao incluir cinco fluxos do produto, quatro integrações de evidência e o seletor de domínios. As skills guiam revisões defensivas de artefatos, testes de controle e decisões de mitigação com aprovação humana.
 
 ## Escolher a cobertura
 
 ```sh
 node skills/plan.mjs --list
+node skills/plan.mjs WORKFLOW ROUTER
+node skills/plan.mjs repository-review scriptkitty-ai-agents
 node skills/plan.mjs security-authorization AGENTSEC_MCP security-ci-cd
 node skills/plan.mjs codex-sarif cloudflare-evidence mantis-findings kali-lab-evidence
 ```
@@ -23,6 +25,7 @@ O [catálogo](coverage.json) associa cada domínio e integração à skill corre
 
 | Skill | Entrega |
 | --- | --- |
+| [Revisão local de repositórios e PRs](scriptkitty-repository-review/SKILL.md) | Vínculo entre revisão, controles de agentes, testes e pendências |
 | [Revisão de políticas](scriptkitty-policy-review/SKILL.md) | Permissão em mudança, rota afetada e referências da política |
 | [Verificação da mitigação](scriptkitty-mitigation-review/SKILL.md) | Reavaliação em memória e preservação dos fluxos legítimos |
 | [Governança MCP](scriptkitty-mcp-governance/SKILL.md) | Ferramentas, escopos, tenant e requisitos de aprovação |

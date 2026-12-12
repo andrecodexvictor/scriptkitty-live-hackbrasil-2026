@@ -41,7 +41,7 @@ if (command) {
   const read = () => readFileSync(policyFile, 'utf8');
   let applied = read();
   const journal = new DefenseMemory(db, JSON.parse(applied), Buffer.from(auth.HUB_FINGERPRINT, 'hex'));
-  const service = await startDefenseHub(journal, tokens, Number(process.env.HUB_PORT ?? 3848), db);
+  const service = await startDefenseHub(journal, tokens, Number(process.env.HUB_PORT ?? 3848), db, process.env.HUB_REPOSITORY_ROOT);
   console.log('ScriptKitty', service.url, journal.policy.mode);
   function update() {
     try {

@@ -17,6 +17,7 @@ export async function startDefenseHub(
   keys: HubCredentials,
   port = 3848,
   dbPath = ':memory:',
+  repositoryRoot?: string,
 ) {
   const roles = Object.keys(grants) as (keyof HubCredentials)[];
   const tokens = Object.fromEntries(
@@ -29,12 +30,14 @@ export async function startDefenseHub(
         tenantId: memory.policy.tenantId,
         principalId: 'sensor/' + role,
         roles: [role],
-        scopes: grants[role],
+        scopes: role === 'development' && repositoryRoot
+          ? [...grants[role], 'repository:review']
+          : grants[role],
       },
     ]),
   );
   if (Object.keys(tokens).length !== roles.length) throw new Error('Each role needs a unique credential');
-  const runtime = createSecurityActionRuntime({ defenseMemory: memory, dbPath, name: 'scriptkitty-hub' });
+  const runtime = createSecurityActionRuntime({ defenseMemory: memory, repositoryRoot, dbPath, name: 'scriptkitty-hub' });
   try {
     const listener = await startMcpHttpServer(runtime.engine, {
       port,

@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod';
+import { repositoryReview } from './repository-review.js';
 import { incidentTools } from './incident-tools.js';
 import {
   analyzeFixture,
@@ -100,6 +101,7 @@ export interface CreateSecurityActionEngineOptions {
   version?: string;
   store?: CompanyBrainStore;
   defenseMemory?: DefenseMemory;
+  repositoryRoot?: string;
   publicDemo?: boolean;
   dbPath?: string;
   fixturesDir?: string;
@@ -406,6 +408,12 @@ export interface SecurityActionRuntime {
 export function createSecurityActionRuntime(
   options: CreateSecurityActionEngineOptions = {}
 ): SecurityActionRuntime {
+  if (options.publicDemo && (options.defenseMemory || options.repositoryRoot)) {
+    throw new Error('Private tools cannot be registered in the public demo');
+  }
+  const repository = options.repositoryRoot && options.defenseMemory
+    ? [repositoryReview(options.repositoryRoot, options.defenseMemory.policy.tenantId)]
+    : [];
   const ownsStore = options.store === undefined;
   const store =
     options.store ??
@@ -1477,7 +1485,7 @@ export function createSecurityActionRuntime(
   const labTools = [analyzeCapability, getCapability, judgeEvaluateCapability, remediationSpecCapability,
     statusCapability, auditStartCapability, auditGetCapability, evidenceGetCapability];
   const catalog = options.defenseMemory
-    ? [...policyTools, ...incidentTools(options.defenseMemory)]
+    ? [...policyTools, ...incidentTools(options.defenseMemory), ...repository]
     : options.publicDemo ? labTools : [...labTools, ...kaliLabCapabilities];
 
   const engine = createEngine({

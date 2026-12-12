@@ -21,7 +21,8 @@
     "mcp": "npm run start --workspace=apps/mcp-server",
     "hub": "node scripts/defense-hub.mjs",
     "demo:hub": "node scripts/demo-defense-hub.mjs",
-    "test:cerberus": "node --test scripts/edge/*.test.mjs"
+    "test:cerberus": "node --test scripts/edge/*.test.mjs",
+    "demo:public": "node scripts/serve-public-demo.mjs"
   },
   "keywords": [
     "security",

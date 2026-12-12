@@ -1,0 +1,23 @@
+[Unit]
+Description=ScriptKitty private incident service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/scriptkitty
+User=scriptkitty
+StateDirectory=scriptkitty
+StateDirectoryMode=0700
+ExecStart=/usr/bin/env node scripts/defense-hub.mjs /var/lib/scriptkitty/hub
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

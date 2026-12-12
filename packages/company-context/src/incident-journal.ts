@@ -343,8 +343,8 @@ export class DefenseMemory {
   prune() {
     const cutoff = this.clock() - week;
     this.transaction(() => {
-      this.connection.prepare('DELETE FROM defense_events WHERE received<?').run(cutoff);
-      this.connection.prepare('DELETE FROM defense_episodes WHERE opened<?').run(cutoff);
+      this.connection.prepare('DELETE FROM defense_events WHERE tenant=? AND service=? AND received<?').run(...this.scope, cutoff);
+      this.connection.prepare('DELETE FROM defense_episodes WHERE tenant=? AND service=? AND opened<?').run(...this.scope, cutoff);
     });
   }
 }

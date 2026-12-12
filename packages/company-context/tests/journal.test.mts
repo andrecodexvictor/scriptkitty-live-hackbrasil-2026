@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -51,3 +54,21 @@ for (const mode of ['LAB_ENFORCE', 'OBSERVE'] as const) {
     assert.equal(journal.recent().length, 0);
   });
 }
+
+test('retention never deletes another tenant or service in a shared database', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'journal-'));
+  const db = join(dir, 'shared.sqlite');
+  const policy = { tenantId: 'first', serviceId: 'shop', version: 'one' };
+  const owner = new DefenseMemory(db, policy, randomBytes(32), () => 1000);
+  try {
+    const event = { eventId: randomUUID(), observedAt: 1000, source: { kind: 'SESSION' as const, value: 'a' } };
+    owner.record(event, 'POLICY_DENIED');
+    for (const change of [{ tenantId: 'second' }, { serviceId: 'different' }]) {
+      new DefenseMemory(db, { ...policy, ...change }, randomBytes(32), () => 900000000).close();
+      assert.equal(owner.telemetry()[0]?.total, 1);
+    }
+  } finally {
+    owner.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -12,7 +12,7 @@
     "postbuild": "node scripts/prerender.mjs && node scripts/discovery.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.3.3",
+    "typescript": "^7.0.2",
     "vite": "7.3.8"
   }
 }

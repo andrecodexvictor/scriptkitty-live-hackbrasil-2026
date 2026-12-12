@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { test } from 'node:test';
 import {
   GATE_LEVELS,
   levelForScore,
   leadingZeroBits,
   planScanGate,
+  protectWithScanGate,
   ScanGate,
   solveChallenge,
   solutionValid,
@@ -119,4 +122,24 @@ test('LAB verification contains the scanner and spares the other profiles, with 
       assert.equal(verifyScanGate(spec).merkleRoot, receipt.merkleRoot);
     }
   }
+});
+
+test('HTTP gate rejects malformed solution bodies and stays available', async (t) => {
+  const server = createServer(protectWithScanGate({
+    gate: new ScanGate({ key }),
+    resolveSubject: () => session,
+    handleApplication: (_req, res) => { res.end('ok'); },
+  }));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = 'http://127.0.0.1:' + address.port;
+  for (const body of ['null', '[]', 'false', '42', '"text"', '{}', '{', 'x'.repeat(2049)]) {
+    const res = await fetch(url + '/__gate/verify', { method: 'POST', body });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: 'body' });
+  }
+  assert.equal(await (await fetch(url)).text(), 'ok');
 });

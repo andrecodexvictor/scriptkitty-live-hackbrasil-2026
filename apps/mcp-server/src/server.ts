@@ -155,7 +155,7 @@ const LEGACY_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'validate_ai_guardrails',
     description:
-      'Runs RuntimeGuardian adversarial probes (PromptInjectionDetector, ToolPoisoningGuard, ScopeBoundaryGuard) against local targets or prompts.',
+      'Checks supplied text for warning signs and runs local RuntimeGuardian self-tests. Cannot certify guardrails installed in an application.',
     inputSchema: {
       type: 'object',
       properties: {

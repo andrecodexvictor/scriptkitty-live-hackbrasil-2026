@@ -9,13 +9,15 @@
 const base = new URL(process.argv[2] || 'http://127.0.0.1:4173');
 const asJson = process.argv.includes('--json');
 
+// '&amp;' por último: assim '&amp;lt;' vira '&lt;' e não '<' (CodeQL js/double-escaping).
 const decode = (s) =>
-  s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+// Fechamentos como '</script >' ou '</script foo>' também contam (CodeQL js/bad-tag-filter).
 const text = (html) =>
   decode(
     html
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, ' ')
+      .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, ' ')
       .replace(/<[^>]+>/g, ' '),
   )
     .replace(/\s+/g, ' ')

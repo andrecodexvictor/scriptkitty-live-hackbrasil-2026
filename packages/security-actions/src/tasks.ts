@@ -1,8 +1,7 @@
 /**
  * @file packages/security-actions/src/tasks.ts
  * @description Turns ChainBreak findings into tracked tasks: one ticket per finding fingerprint,
- * kept per tenant, mirrored to Linear and announced in Slack when those are configured.
- * PatchCat opens, comments and moves issues to review; it never closes them.
+ * kept per tenant. LAB never constructs a remote delivery adapter.
  */
 
 import {
@@ -10,8 +9,8 @@ import {
   type FindingSeverity,
   type FindingTicket,
 } from '../../adapters/dist/finding-ticket.js';
-import { LinearIssuesAdapter, type LinearIssuesConfig } from '../../adapters/dist/linear-issues-adapter.js';
-import { SlackNotifyAdapter, type SlackNotifyConfig } from '../../adapters/dist/slack-notify-adapter.js';
+import type { LinearIssuesConfig } from '../../adapters/dist/linear-issues-adapter.js';
+import type { SlackNotifyConfig } from '../../adapters/dist/slack-notify-adapter.js';
 
 export interface IntegrationsOptions {
   linear?: LinearIssuesConfig;
@@ -115,16 +114,14 @@ export class TaskRegistry {
   }
 }
 
-export interface TaskIntegrations {
-  linear: LinearIssuesAdapter;
-  slack: SlackNotifyAdapter;
-  registry: TaskRegistry;
-}
-
-export function createTaskIntegrations(options: IntegrationsOptions = {}): TaskIntegrations {
+// Credentials are not authorization. Never retain secrets or transport callbacks in LAB.
+export function createTaskIntegrations(options: IntegrationsOptions = {}) {
+  const state = (configured: boolean) => configured ? 'BLOCKED_IN_LAB' as const : 'NOT_CONFIGURED' as const;
   return {
-    linear: new LinearIssuesAdapter(options.linear),
-    slack: new SlackNotifyAdapter(options.slack),
+    integrations: {
+      linear: state(Boolean(options.linear?.apiKey && options.linear.teamId)),
+      slack: state(Boolean(options.slack?.botToken && options.slack.channelId)),
+    },
     registry: new TaskRegistry(),
   };
 }

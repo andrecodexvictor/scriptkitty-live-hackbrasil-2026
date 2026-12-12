@@ -1,0 +1,97 @@
+#ao-vivo {
+  max-width: 1440px;
+  margin: auto;
+  padding: clamp(28px, 5vw, 72px) 24px;
+  scroll-margin-top: 100px;
+}
+#ao-vivo header,
+.lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+#ao-vivo h2 {
+  font-size: clamp(1.65rem, 3vw, 2.8rem);
+  letter-spacing: -0.035em;
+}
+#ao-vivo small,
+.lab-body pre {
+  font: 0.83rem/1.65 var(--font-mono);
+  color: var(--primary);
+}
+.lab-body {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.87fr) minmax(0, 1.75fr);
+  align-items: center;
+  margin-top: 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.lab-body pre {
+  height: 100%;
+  min-height: 18.5rem;
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  padding: 18px;
+  margin: 0;
+}
+.lab-graph {
+  overflow: auto;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.lab-graph svg {
+  min-width: 780px;
+}
+.lab-risk path {
+  stroke-dasharray: 7 4;
+  animation: lab-transfer 0.85s linear infinite;
+}
+.lab-removed {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.lab-removed path {
+  stroke-dasharray: 2 6;
+}
+@keyframes lab-transfer {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-risk path {
+    animation: none;
+  }
+}
+#ao-vivo p {
+  margin-top: 14px;
+  color: var(--ink-secondary);
+  line-height: 1.6;
+}
+.lab-jump {
+  color: var(--primary);
+  font-weight: 600;
+}
+@media (max-width: 950px) {
+  .lab-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-body pre {
+    min-height: 11rem;
+    height: 11rem;
+  }
+  .lab-graph {
+    min-height: 264px;
+  }
+  #ao-vivo {
+    padding-inline: 16px;
+  }
+}

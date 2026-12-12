@@ -24,6 +24,12 @@
 
 ---
 
+## WebMCP and the private defense hub
+
+The [hosted LAB guide](docs/WEBMCP_E_HUB.md) covers the live landing page, the browser console at `/console/`, and the remote Streamable HTTP endpoint at `/agent/mcp`. The public catalog exposes eight synthetic payments tools. Browser-native WebMCP registration depends on browser support. The static Vercel build shows a recorded example.
+
+The [audit coverage review](docs/REVISAO_MCP_E_GUARDRAILS.md) separates local repository checks, agent guardrail self-tests, and hosted policy verification. The private hub uses separate credentials and a persistent incident journal. Run `npm run demo:hub` after the workspace build to verify recovery with embedded PostgreSQL.
+
 ## Run the submission demo
 
 Use Node.js 24 from the repository root.

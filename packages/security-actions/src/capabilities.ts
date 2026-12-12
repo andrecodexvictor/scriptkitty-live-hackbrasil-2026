@@ -1,16 +1,25 @@
 /**
  * @file packages/security-actions/src/capabilities.ts
- * @description Registers the 14 Security Action Engine capabilities over ChainBreak,
+ * @description Registers the 16 Security Action Engine capabilities over ChainBreak,
  * JEV-as-a-Judge, CompanyBrainStore, and Hardened Kali LAB_SYNTHETIC Verification:
  * - Core 5: `security.chainbreak.analyze`, `security.chainbreak.get`,
  *   `security.judge.evaluate`, `security.remediation.spec`, `security.status`
  * - Audit & Evidence 3: `security.audit.start`, `security.audit.get`, `security.evidence.get`
+ * - Anti-scan gate 2: `security.gate.plan`, `security.gate.verify` (LAB inventories, human approval)
  * - Kali LAB_SYNTHETIC 6: `security.kali.lab_run`, `security.kali.service_inventory`,
  *   `security.kali.tls_review`, `security.kali.web_passive_baseline`,
  *   `security.kali.local_code_scan`, `security.kali.get_run`
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import {
+  planScanGate,
+  verifyScanGate,
+  type GateInventory,
+} from '../../runtime-guardian/dist/scan-gate/index.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -75,6 +84,8 @@ export const SECURITY_CAPABILITY_IDS = [
   'security.audit.start',
   'security.audit.get',
   'security.evidence.get',
+  'security.gate.plan',
+  'security.gate.verify',
   'security.kali.lab_run',
   'security.kali.service_inventory',
   'security.kali.tls_review',
@@ -99,6 +110,8 @@ export interface CreateSecurityActionEngineOptions {
   store?: CompanyBrainStore;
   dbPath?: string;
   fixturesDir?: string;
+  /** Directory with the anti-scan gate route inventories (defaults to fixtures/gate-lab). */
+  gateInventoriesDir?: string;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -274,6 +287,52 @@ const RemediationSpecOutputSchema = z.object({
   mergeAllowed: z.literal(false),
   deployAllowed: z.literal(false),
 });
+
+/** Closed list: the gate only plans and verifies inventories shipped with the LAB. */
+export const GATE_INVENTORY_IDS = ['lab-app', 'payments-portal'] as const;
+
+const GatePlanInputSchema = z
+  .object({
+    inventoryId: z.enum(GATE_INVENTORY_IDS),
+    targetMode: z.enum(['SUSPECT', 'ALL']).optional(),
+  })
+  .strict();
+
+const GatePlanOutputSchema = z.object({
+  inventoryId: z.enum(GATE_INVENTORY_IDS),
+  synthetic: z.boolean(),
+  spec: z.record(z.unknown()),
+  specSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  mode: z.literal('LAB'),
+  requiresHumanApproval: z.literal(true),
+  autoApplyAllowed: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+});
+
+const GateVerifyOutputSchema = z.object({
+  inventoryId: z.enum(GATE_INVENTORY_IDS),
+  synthetic: z.boolean(),
+  status: z.enum(['VERIFIED_IN_LAB', 'INCONCLUSIVE']),
+  specSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  merkleRoot: z.string().regex(/^[0-9a-f]{64}$/),
+  leafCount: z.number().int().positive(),
+  profiles: z.array(z.record(z.unknown())),
+  checks: z.array(z.object({ id: z.string(), description: z.string(), passed: z.boolean() })),
+  gateStats: z.record(z.unknown()),
+  releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
+  mode: z.literal('LAB'),
+  requiresHumanApproval: z.literal(true),
+  autoApplyAllowed: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+  externalExecution: z.literal(false),
+});
+
+function defaultGateInventoriesDir(): string {
+  const candidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/gate-lab');
+  return fs.existsSync(candidate) ? candidate : path.resolve(process.cwd(), 'fixtures/gate-lab');
+}
 
 const StatusInputSchema = z.object({}).strict();
 
@@ -844,6 +903,12 @@ export function createSecurityActionRuntime(
             mode: 'LAB_SANDBOX_ONLY',
             actions: [...KALI_LAB_ACTION_IDS],
             externalExecution: false,
+          },
+          scanGate: {
+            status: 'READY',
+            mode: 'LAB',
+            inventories: [...GATE_INVENTORY_IDS],
+            requiresHumanApproval: true,
           },
           actionEngine: {
             status: 'READY',
@@ -1468,6 +1533,106 @@ export function createSecurityActionRuntime(
     }),
   ];
 
+  const gateInventoriesDir = options.gateInventoriesDir ?? defaultGateInventoriesDir();
+  const loadGateInventory = (
+    inventoryId: (typeof GATE_INVENTORY_IDS)[number],
+    ctx: CapabilityRunContext
+  ): { inventory: GateInventory; synthetic: boolean } => {
+    try {
+      const raw = JSON.parse(
+        fs.readFileSync(path.join(gateInventoriesDir, `${inventoryId}.json`), 'utf8')
+      ) as GateInventory & { synthetic?: boolean };
+      if (raw.appId !== inventoryId || !Array.isArray(raw.routes)) {
+        throw new Error(`Inventory '${inventoryId}' does not match its file`);
+      }
+      return { inventory: { appId: raw.appId, routes: raw.routes }, synthetic: raw.synthetic === true };
+    } catch (err) {
+      throw new ActionEngineError(
+        'EXECUTION_FAILED',
+        `Gate inventory '${inventoryId}' could not be loaded: ${err instanceof Error ? err.message : String(err)}`,
+        { correlationId: ctx.correlationId, publicMessage: 'Gate inventory unavailable' }
+      );
+    }
+  };
+
+  const gatePlanCapability = defineCapability({
+    id: 'security.gate.plan',
+    title: 'Anti-Scan Gate Plan',
+    description:
+      'Builds an anti-scan gate specification for a LAB route inventory: guarded routes, exemptions, decoys that do not collide with real routes, proof-of-work ladder, rollout phases and configuration snippets. A proposal only: requires human approval.',
+    inputSchema: GatePlanInputSchema,
+    outputSchema: GatePlanOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 2,
+      timeoutMs: 5_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const { inventory, synthetic } = loadGateInventory(input.inventoryId, ctx);
+      const spec = planScanGate(inventory, { targetMode: input.targetMode ?? 'SUSPECT' });
+      return {
+        inventoryId: input.inventoryId,
+        synthetic,
+        spec: spec as unknown as Record<string, unknown>,
+        specSha256: spec.specSha256,
+        mode: 'LAB' as const,
+        requiresHumanApproval: true as const,
+        autoApplyAllowed: false as const,
+        mergeAllowed: false as const,
+        deployAllowed: false as const,
+      };
+    },
+  });
+
+  const gateVerifyCapability = defineCapability({
+    id: 'security.gate.verify',
+    title: 'Anti-Scan Gate LAB Verification',
+    description:
+      'Rebuilds the gate specification server-side and runs synthetic traffic against it in memory (scanner, legitimate session, second tenant, crawler, proof-of-work solver). Returns a Merkle-rooted receipt; VERIFIED_IN_LAB only when the scanner is contained and the other profiles are unaffected.',
+    inputSchema: GatePlanInputSchema,
+    outputSchema: GateVerifyOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 5,
+      timeoutMs: 15_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const { inventory, synthetic } = loadGateInventory(input.inventoryId, ctx);
+      const spec = planScanGate(inventory, { targetMode: input.targetMode ?? 'SUSPECT' });
+      const receipt = verifyScanGate(spec);
+      return {
+        inventoryId: input.inventoryId,
+        synthetic,
+        status: receipt.status,
+        specSha256: receipt.specSha256,
+        merkleRoot: receipt.merkleRoot,
+        leafCount: receipt.leafCount,
+        profiles: receipt.profiles as unknown as Array<Record<string, unknown>>,
+        checks: receipt.checks,
+        gateStats: receipt.gateStats as unknown as Record<string, unknown>,
+        releaseDecision: receipt.releaseDecision,
+        mode: 'LAB' as const,
+        requiresHumanApproval: true as const,
+        autoApplyAllowed: false as const,
+        mergeAllowed: false as const,
+        deployAllowed: false as const,
+        externalExecution: false as const,
+      };
+    },
+  });
+
   const engine = createEngine({
     name: engineName,
     version: engineVersion,
@@ -1480,6 +1645,8 @@ export function createSecurityActionRuntime(
       auditStartCapability,
       auditGetCapability,
       evidenceGetCapability,
+      gatePlanCapability,
+      gateVerifyCapability,
       ...kaliLabCapabilities,
     ],
     defaultTimeoutMs: options.defaultTimeoutMs,

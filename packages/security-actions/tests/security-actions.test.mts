@@ -285,6 +285,8 @@ test('Real MCP Streamable HTTP Server & Client integration: initialize -> tools/
       'security.chainbreak.analyze',
       'security.chainbreak.get',
       'security.evidence.get',
+      'security.gate.plan',
+      'security.gate.verify',
       'security.judge.evaluate',
       'security.kali.get_run',
       'security.kali.lab_run',
@@ -1583,3 +1585,52 @@ test('Concurrency hardening: 50 parallel MCP requests (idempotent DB writes + cr
   }
 });
 
+
+test('Anti-scan gate over MCP: plan and LAB verification for a closed list of inventories, scoped and fail closed', async () => {
+  const runtime = createSecurityActionRuntime({ fixturesDir: FIXTURES_DIR });
+  const TOKEN_VIEWER = 'sk-token-viewer-secret-value';
+  const mcpServer = await startMcpHttpServer(runtime.engine, {
+    host: '127.0.0.1',
+    port: 0,
+    tokens: { [TOKEN_ALPHA]: PRINCIPAL_ALPHA, [TOKEN_VIEWER]: PRINCIPAL_READ_ONLY },
+  });
+  const origin = `http://127.0.0.1:${mcpServer.port}`;
+  const clientAlpha = await connectSecurityMcpClient({ url: mcpServer.url, token: TOKEN_ALPHA, origin, correlationId: 'corr-gate-alpha' });
+  const viewer = await connectSecurityMcpClient({ url: mcpServer.url, token: TOKEN_VIEWER, origin, correlationId: 'corr-gate-viewer' });
+  try {
+    const plan = await clientAlpha.callToolJson<{
+      inventoryId: string; synthetic: boolean; specSha256: string; requiresHumanApproval: boolean; autoApplyAllowed: boolean;
+      spec: { exemptPaths: string[]; trapPaths: string[]; failureMode: { verdictWhenGateDown: string } };
+    }>('security.gate.plan', { inventoryId: 'payments-portal' });
+    assert.equal(plan.isError, false);
+    assert.equal(plan.parsed.synthetic, true);
+    assert.deepEqual(plan.parsed.spec.exemptPaths, ['/api/webhooks/payments', '/healthz']);
+    assert.equal(plan.parsed.spec.failureMode.verdictWhenGateDown, 'INCONCLUSIVE');
+    assert.equal(plan.parsed.requiresHumanApproval, true);
+    assert.equal(plan.parsed.autoApplyAllowed, false);
+
+    const verify = await clientAlpha.callToolJson<{
+      status: string; specSha256: string; merkleRoot: string; releaseDecision: string; externalExecution: boolean;
+      checks: Array<{ id: string; passed: boolean }>;
+    }>('security.gate.verify', { inventoryId: 'lab-app' });
+    assert.equal(verify.isError, false);
+    assert.equal(verify.parsed.status, 'VERIFIED_IN_LAB');
+    assert.ok(verify.parsed.checks.every((c) => c.passed));
+    assert.equal(verify.parsed.releaseDecision, 'PENDING_HUMAN_APPROVAL');
+    assert.equal(verify.parsed.externalExecution, false);
+    assert.match(verify.parsed.merkleRoot, /^[0-9a-f]{64}$/);
+
+    const unknown = await clientAlpha.callToolJson<{ code: string }>('security.gate.plan', { inventoryId: '../../etc/passwd' });
+    assert.equal(unknown.isError, true);
+    assert.equal(unknown.parsed.code, 'INPUT_INVALID');
+
+    const denied = await viewer.callToolJson<{ code: string }>('security.gate.verify', { inventoryId: 'lab-app' });
+    assert.equal(denied.isError, true);
+    assert.equal(denied.parsed.code, 'FORBIDDEN');
+  } finally {
+    await viewer.close();
+    await clientAlpha.close();
+    await mcpServer.close();
+    runtime.close();
+  }
+});

@@ -67,6 +67,8 @@ const CANONICAL_OFFLINE_TOOLS = [
   'security.audit.start',
   'security.audit.get',
   'security.evidence.get',
+  'security.gate.plan',
+  'security.gate.verify',
   'security.kali.lab_run',
   'security.kali.service_inventory',
   'security.kali.tls_review',

@@ -3,6 +3,7 @@ WORKDIR /src
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . ./
+ARG SITE_ORIGIN
 RUN npm run build
 
 FROM nginx:alpine

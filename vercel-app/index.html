@@ -5,6 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="O ScriptKitty Live ajuda equipes de engenharia e segurança a revisar permissões de agentes e ferramentas MCP." />
+    <link rel="alternate" type="text/markdown" href="/index.md" title="ScriptKitty Live em Markdown" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Índice para agentes de IA" />
+    <meta property="og:title" content="ScriptKitty Live | Verificação de permissões para agentes e MCP" />
+    <meta property="og:type" content="website" />
+    <meta property="og:description" content="Veja como o PatchCat testa uma mudança de permissão e preserva as operações legítimas no laboratório de pagamentos." />
+    <meta property="og:locale" content="pt_BR" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "ScriptKitty Live",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Web, Node.js",
+        "inLanguage": ["pt-BR", "en"],
+        "description": "Revisão de permissões de agentes e ferramentas MCP com verificação de mudanças em laboratório.",
+        "featureList": ["Análise de permissões com ChainBreak", "Verificação de correções em memória", "Revisão humana de evidências"]
+      }
+    </script>
     <title>ScriptKitty Live | Verificação de permissões para agentes e MCP</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +33,20 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main class="reading-view">
+        <h1>ScriptKitty Live</h1>
+        <p>Equipes de engenharia e segurança usam o ScriptKitty Live para revisar permissões de agentes e ferramentas MCP antes de publicar uma mudança.</p>
+        <h2>Uma permissão muda o risco do rollout</h2>
+        <p>Em um PR fictício, o exportador de relatórios ganha acesso a dados restritos de pagamentos. O ChainBreak mostra como a nova leitura se combina com uma saída externa já existente.</p>
+        <p>O PatchCat propõe retirar essa permissão e testa a alteração em uma cópia da política. No laboratório, os caminhos proibidos caem de 1 para 0 e 3/3 operações legítimas continuam funcionando. A publicação depende de aprovação humana.</p>
+        <h2>Como acompanhar a demonstração</h2>
+        <p>O <a href="/demo/scriptkitty-runtime.mp4">vídeo do produto</a> e as <a href="/demo/scriptkitty-runtime.vtt">legendas em português</a> mostram o fluxo web, a CLI, o MCP e a contenção temporária de uma sessão no laboratório.</p>
+        <h2>Agentes e integrações</h2>
+        <p>A versão com servidor oferece oito ferramentas para pagamentos sintéticos via MCP HTTP e WebMCP em navegadores compatíveis. A auditoria de um checkout Git exige o conector privado da empresa. O exemplo estático usa evidências gravadas.</p>
+        <p><a href="/index.md">Resumo em Markdown</a> · <a href="/llms.txt">Índice para IA</a> · <a href="/llms-full.txt">Guia completo para agentes</a> · <a href="https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026">GitHub</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

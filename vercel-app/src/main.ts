@@ -683,6 +683,8 @@ function render(focusId = document.activeElement?.id): void {
       <div class="footer-inner">
         <span class="footer-meta">${t.footerText}</span>
         <div class="footer-links">
+          <a href="/index.md">Markdown</a>
+          <a href="/llms.txt">${isPt ? 'Guia para IA' : 'AI guide'}</a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="#console">${t.navConsole}</a>
           <a href="#trust">${t.navTrust}</a>

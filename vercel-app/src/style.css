@@ -1851,3 +1851,15 @@ a:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+.reading-view {
+  max-width: 72ch;
+  margin-inline: auto;
+  padding: clamp(24px, 6vw, 72px) 20px;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.reading-view h1 { color: var(--primary); }
+.reading-view h2 { margin-top: 1.4em; line-height: 1.25; }
+.reading-view p { margin-block: 1em; }
+.reading-view a { text-decoration: underline; text-underline-offset: 3px; }

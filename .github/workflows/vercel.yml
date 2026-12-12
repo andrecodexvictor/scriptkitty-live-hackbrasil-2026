@@ -47,6 +47,21 @@ jobs:
       - run: npm run build
       - run: npm run typecheck --workspaces --if-present
       - run: npm test --workspace=packages/chainbreak --workspace=packages/runtime-guardian --workspace=apps/ui
+      - name: Check guardrail reporting and tenant isolation
+        # Local pack and metadata checks use the compiled workspace dependencies.
+        run: |
+          npm run audit:skills
+          node --test scripts/repository-audit.test.mjs
+          node --test packages/company-context/tests/journal.test.mts
+          node --test --test-name-pattern='executes validate_ai_guardrails' apps/mcp-server/tests/mcp-server.test.mts
+          npm run demo:hub
+      - name: Check the hosted console, Cerberus and both MCP transports
+        run: |
+          npm run test:cerberus
+          npm --prefix vercel-app ci --no-audit --no-fund
+          npm --prefix vercel-app run build
+          UI_BASE=/console/ npm run build --workspace=apps/ui
+          npm run test:public
       - name: Verify payments fixture against showcase snapshot
         run: |
           node scripts/verify-payments-case.mjs > "$RUNNER_TEMP/payments-verification.json"
@@ -57,6 +72,13 @@ jobs:
         run: |
           node scripts/demo-runtime-defense.mjs --json > "$RUNNER_TEMP/runtime-verification.json"
           diff -u vercel-app/src/runtime-verification.json "$RUNNER_TEMP/runtime-verification.json"
+      - name: Check offline task isolation, notifications and gate receipts
+        run: |
+          node --test packages/adapters/tests/notify.test.mts
+          node --test --test-name-pattern='Task fingerprints|Tasks|Anti-scan gate' packages/security-actions/tests/security-actions.test.mts
+          node --test packages/security-actions/tests/oauth-plans.test.mts
+          node scripts/generate-gate-receipt.mjs
+          git diff --exit-code -- vercel-app/src/gate-verification.json
 
   deploy:
     name: Deploy static showcase to Vercel

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { sha256 } from '../../company-context/dist/index.js';
 import type { JevProvider } from '../../jev-judge/dist/index.js';
 import { KaliLabRunStore } from '../../kali-mcp-assessment/dist/lab-runner.js';
@@ -14,6 +14,7 @@ import {
   defineCapability,
   SECURITY_CAPABILITY_IDS,
   SlidingWindowRateLimiter,
+  findingFingerprint,
   startMcpHttpServer,
   type AuthPrincipal,
 } from '../dist/index.js';
@@ -285,6 +286,8 @@ test('Real MCP Streamable HTTP Server & Client integration: initialize -> tools/
       'security.chainbreak.analyze',
       'security.chainbreak.get',
       'security.evidence.get',
+      'security.gate.plan',
+      'security.gate.verify',
       'security.judge.evaluate',
       'security.kali.get_run',
       'security.kali.lab_run',
@@ -294,6 +297,8 @@ test('Real MCP Streamable HTTP Server & Client integration: initialize -> tools/
       'security.kali.web_passive_baseline',
       'security.remediation.spec',
       'security.status',
+      'security.tasks.list',
+      'security.tasks.sync',
     ]);
 
     // 2. tools/call -> analyze (unsafe-rollout)
@@ -1583,3 +1588,135 @@ test('Concurrency hardening: 50 parallel MCP requests (idempotent DB writes + cr
   }
 });
 
+
+test('Anti-scan gate over MCP: plan and LAB verification for a closed list of inventories, scoped and fail closed', async () => {
+  const runtime = createSecurityActionRuntime({ fixturesDir: FIXTURES_DIR });
+  const TOKEN_VIEWER = 'sk-' + 'token-viewer-secret-value'; // synthetic, split so secret scanners skip it
+  const mcpServer = await startMcpHttpServer(runtime.engine, {
+    host: '127.0.0.1',
+    port: 0,
+    tokens: { [TOKEN_ALPHA]: PRINCIPAL_ALPHA, [TOKEN_VIEWER]: PRINCIPAL_READ_ONLY },
+  });
+  const origin = `http://127.0.0.1:${mcpServer.port}`;
+  const clientAlpha = await connectSecurityMcpClient({ url: mcpServer.url, token: TOKEN_ALPHA, origin, correlationId: 'corr-gate-alpha' });
+  const viewer = await connectSecurityMcpClient({ url: mcpServer.url, token: TOKEN_VIEWER, origin, correlationId: 'corr-gate-viewer' });
+  try {
+    const plan = await clientAlpha.callToolJson<{
+      inventoryId: string; synthetic: boolean; specSha256: string; requiresHumanApproval: boolean; autoApplyAllowed: boolean;
+      spec: { exemptPaths: string[]; trapPaths: string[]; failureMode: { verdictWhenGateDown: string } };
+    }>('security.gate.plan', { inventoryId: 'payments-portal' });
+    assert.equal(plan.isError, false);
+    assert.equal(plan.parsed.synthetic, true);
+    assert.deepEqual(plan.parsed.spec.exemptPaths, ['/api/webhooks/payments', '/healthz']);
+    assert.equal(plan.parsed.spec.failureMode.verdictWhenGateDown, 'INCONCLUSIVE');
+    assert.equal(plan.parsed.requiresHumanApproval, true);
+    assert.equal(plan.parsed.autoApplyAllowed, false);
+
+    const verify = await clientAlpha.callToolJson<{
+      status: string; specSha256: string; merkleRoot: string; releaseDecision: string; externalExecution: boolean;
+      checks: Array<{ id: string; passed: boolean }>;
+    }>('security.gate.verify', { inventoryId: 'lab-app' });
+    assert.equal(verify.isError, false);
+    assert.equal(verify.parsed.status, 'VERIFIED_IN_LAB');
+    assert.ok(verify.parsed.checks.every((c) => c.passed));
+    assert.equal(verify.parsed.releaseDecision, 'PENDING_HUMAN_APPROVAL');
+    assert.equal(verify.parsed.externalExecution, false);
+    assert.match(verify.parsed.merkleRoot, /^[0-9a-f]{64}$/);
+
+    const unknown = await clientAlpha.callToolJson<{ code: string }>('security.gate.plan', { inventoryId: '../../etc/passwd' });
+    assert.equal(unknown.isError, true);
+    assert.equal(unknown.parsed.code, 'INPUT_INVALID');
+
+    const denied = await viewer.callToolJson<{ code: string }>('security.gate.verify', { inventoryId: 'lab-app' });
+    assert.equal(denied.isError, true);
+    assert.equal(denied.parsed.code, 'FORBIDDEN');
+  } finally {
+    await viewer.close();
+    await clientAlpha.close();
+    await mcpServer.close();
+    runtime.close();
+  }
+});
+
+test('Task fingerprints are stable per tenant and separated even for identical paths', () => {
+  const path = { violatedPolicyId: 'policy', edges: [
+    { edgeId: 'edge', to: 'node', sourceRef: 'fixture', dataClassification: 'RESTRICTED' },
+  ] };
+  const first = findingFingerprint('tenant-alpha', path);
+  assert.equal(findingFingerprint('tenant-alpha', path), first);
+  assert.notEqual(findingFingerprint('tenant-beta', path), first);
+  assert.match(first, /^[a-f0-9]{24}$/);
+  assert.throws(() => findingFingerprint('', path), /tenant/);
+});
+
+test('Tasks: LAB keeps identical findings separate and never uses configured transports', async (t) => {
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls++;
+    throw new Error('Unexpected outbound request');
+  };
+  const runtime = createSecurityActionRuntime({
+    fixturesDir: FIXTURES_DIR,
+    integrations: {
+      linear: { apiKey: 'test', teamId: 'team', reviewStateId: 'review', fetchImpl },
+      slack: { botToken: 'test', channelId: 'alerts', fetchImpl },
+      email: { apiKey: 're_test', from: 'PatchCat <alertas@scriptkitty.test>', to: ['seguranca@empresa.test'], fetchImpl },
+    },
+  });
+  t.after(() => runtime.close());
+  const { engine } = runtime;
+  const alpha = { principal: PRINCIPAL_ALPHA, source: 'test' as const };
+  const beta = { principal: PRINCIPAL_BETA, source: 'test' as const };
+  const analyze = async (ctx: typeof alpha) => {
+    const { analysis } = await engine.invoke<{ analysis: { analysisId: string; paths: Array<{ pathId: string }> } }>(
+      'security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' }, ctx);
+    return { analysisId: analysis.analysisId, pathId: analysis.paths[0].pathId };
+  };
+  const sync = (analysisId: string, ctx: typeof alpha) =>
+    engine.invoke<{ tasks: Array<{ fingerprint: string; linear: unknown; linearResult: { state: string }; slackResult: { state: string }; emailResult: { state: string } }> }>(
+      'security.tasks.sync', { analysisId }, ctx);
+  const list = (ctx: typeof alpha) =>
+    engine.invoke<{ tasks: Array<{ status: string }>; pending: number }>('security.tasks.list', {}, ctx);
+
+  const a = await analyze(alpha);
+  const first = await sync(a.analysisId, alpha);
+  assert.equal(first.tasks[0].linearResult.state, 'BLOCKED_IN_LAB');
+  assert.equal(first.tasks[0].slackResult.state, 'BLOCKED_IN_LAB');
+  assert.equal(first.tasks[0].emailResult.state, 'BLOCKED_IN_LAB');
+  assert.equal(first.tasks[0].linear, null);
+  assert.deepEqual(await sync(a.analysisId, alpha), first);
+  assert.equal((await list(beta)).pending, 0);
+  const b = await analyze(beta);
+  const other = await sync(b.analysisId, beta);
+  assert.notEqual(first.tasks[0].fingerprint, other.tasks[0].fingerprint);
+  const before = await list(alpha);
+  assert.equal(before.pending, 1);
+  assert.equal((await list(beta)).pending, 1);
+
+  assert.equal(engine.getCapability('security.tasks.sync')?.annotations?.openWorld, false);
+  assert.equal(engine.getCapability('security.tasks.list')?.annotations?.openWorld, false);
+  assert.equal(engine.getCapability('security.remediation.spec')?.annotations?.readOnly, true);
+  const result = await engine.invoke<{ verification: { status: string } }>(
+    'security.remediation.spec', { ...a, verifyInMemory: true }, alpha);
+  assert.equal(result.verification.status, 'VERIFIED_IN_LAB');
+  assert.equal('taskUpdate' in result, false);
+  assert.deepEqual(await list(alpha), before);
+  assert.equal(calls, 0);
+});
+
+test('Tasks without Linear or Slack credentials stay local and report NOT_CONFIGURED', async () => {
+  const runtime = createSecurityActionRuntime({ fixturesDir: FIXTURES_DIR });
+  const alpha = { principal: PRINCIPAL_ALPHA, source: 'test' as const };
+  try {
+    const analyzed = await runtime.engine.invoke<{ analysis: { analysisId: string } }>('security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' }, alpha);
+    const synced = await runtime.engine.invoke<{ integrations: { linear: string; slack: string }; tasks: Array<{ linearResult: { state: string }; slackResult: { state: string } }> }>(
+      'security.tasks.sync', { analysisId: analyzed.analysis.analysisId }, alpha);
+    assert.deepEqual(synced.integrations, { linear: 'NOT_CONFIGURED', slack: 'NOT_CONFIGURED', email: 'NOT_CONFIGURED' });
+    assert.equal(synced.tasks[0].linearResult.state, 'NOT_CONFIGURED');
+    assert.equal(synced.tasks[0].slackResult.state, 'NOT_CONFIGURED');
+    const listed = await runtime.engine.invoke<{ pending: number }>('security.tasks.list', {}, alpha);
+    assert.equal(listed.pending, 1);
+  } finally {
+    runtime.close();
+  }
+});

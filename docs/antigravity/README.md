@@ -1,5 +1,8 @@
 # Blueprint ScriptKitty Live para Antigravity
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 Este pacote consolida os dez Markdown anexados com o estado do checkout. Comece pelo [prompt de implementação](00_PROMPT_IMPLEMENTACAO.md). No ZIP, `00_BLUEPRINT_COMPLETO.md` reúne o prompt e os cinco anexos técnicos em um arquivo para colar ou importar.
 
 1. [Arquitetura técnica](01_ARQUITETURA_TECNICA.md)

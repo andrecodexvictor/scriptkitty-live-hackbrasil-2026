@@ -10,7 +10,8 @@ import { sha256, type JudgeAnalysisInput, type JudgeEvidenceInput } from './sche
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; regex: RegExp; replacement: string }> = [
   {
     name: 'pem_private_key',
-    regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+    // A block cut off before its END line (truncated output) is redacted through the end of the text.
+    regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----|[\s\S]*$)/g,
     replacement: '[REDACTED_PRIVATE_KEY]',
   },
   {

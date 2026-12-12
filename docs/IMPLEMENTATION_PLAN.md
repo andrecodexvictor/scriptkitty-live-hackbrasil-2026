@@ -1,5 +1,8 @@
 # ScriptKitty Live: Phase 0 Implementation Plan & Real Module Inventory
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Product:** ScriptKitty Live · **Agent:** PatchCat · **Main capability:** ChainBreak
 **Inspection date:** 2026-11-21 (≈10:18 BRT) · **Host:** Windows, PowerShell 5.1, Node `v22.23.2`, npm `10.9.8`, Python `3.13.x`, no `cargo`, no Docker daemon
 **Repo root:** `c:\Users\adm\Desktop\Prototipos\Script Kitty` · **Git HEAD:** `f1c334f` (2026-07-25, pre-event) plus an **uncommitted** working tree. See [`../PROVENANCE.md`](../PROVENANCE.md).

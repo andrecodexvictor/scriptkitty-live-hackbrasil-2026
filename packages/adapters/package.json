@@ -55,6 +55,26 @@
       "types": "./dist/kali-mcp-adapter.d.ts",
       "import": "./dist/kali-mcp-adapter.js",
       "default": "./dist/kali-mcp-adapter.js"
+    },
+    "./finding-ticket": {
+      "types": "./dist/finding-ticket.d.ts",
+      "import": "./dist/finding-ticket.js",
+      "default": "./dist/finding-ticket.js"
+    },
+    "./linear-issues-adapter": {
+      "types": "./dist/linear-issues-adapter.d.ts",
+      "import": "./dist/linear-issues-adapter.js",
+      "default": "./dist/linear-issues-adapter.js"
+    },
+    "./slack-notify-adapter": {
+      "types": "./dist/slack-notify-adapter.d.ts",
+      "import": "./dist/slack-notify-adapter.js",
+      "default": "./dist/slack-notify-adapter.js"
+    },
+    "./resend-email-adapter": {
+      "types": "./dist/resend-email-adapter.d.ts",
+      "import": "./dist/resend-email-adapter.js",
+      "default": "./dist/resend-email-adapter.js"
     }
   },
   "scripts": {
@@ -64,7 +84,7 @@
   },
   "dependencies": {
     "@script-kitty/contracts": "*",
-    "zod": "^3.22.4"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

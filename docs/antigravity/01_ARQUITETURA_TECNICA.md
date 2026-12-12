@@ -1,5 +1,8 @@
 # Arquitetura técnica para implementação
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Contexto do produto
 
 **ScriptKitty Live** é o produto. **PatchCat** coordena o fluxo do usuário. **ChainBreak** é o diferencial demonstrável. As capacidades adjacentes são auditoria contínua, mitigação verificada e segurança para agentes e MCP. A decisão de interesse é aprovar um rollout de permissões com evidência de que a rota de exposição foi interrompida e o trabalho legítimo continua.

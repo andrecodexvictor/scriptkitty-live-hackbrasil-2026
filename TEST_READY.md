@@ -1,5 +1,8 @@
 # ScriptKitty 2.0 — Verification Suite Readiness & Test Matrix (TEST_READY.md)
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](README.md) e no [estado da entrega](docs/ESTADO_DA_ENTREGA.md).
+
 **Publication Date**: 2026-11-06  
 **Status**: APPROVED & VERIFIED (100% Pass Rate, 0 Failures)  
 **Execution Runtime**: Node.js v22.23.2  

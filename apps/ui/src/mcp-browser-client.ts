@@ -88,7 +88,9 @@ export function validateLoopbackMcpUrl(rawUrl: string): URL {
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (!LOOPBACK_HOSTS.has(host)) {
+  const hostedLab = typeof window !== 'undefined' && window.location?.pathname?.startsWith('/console/') &&
+    parsed.href === new URL('/mcp', window.location.origin).href;
+  if (!hostedLab && !LOOPBACK_HOSTS.has(host)) {
     throw new McpClientError(
       'SSRF_BLOCKED',
       `SSRF fail-closed: MCP endpoint host '${host}' is not loopback (127.0.0.1 / localhost / ::1)`
@@ -227,6 +229,7 @@ export class McpBrowserClient {
         method: 'POST',
         headers: this.buildHeaders(),
         body: JSON.stringify(payload),
+        redirect: 'error',
         signal: controller.signal,
       });
 
@@ -385,6 +388,7 @@ export class McpBrowserClient {
       await this.fetchImpl(this.url, {
         method: 'DELETE',
         headers,
+        redirect: 'error',
         signal: controller.signal,
       });
     } catch {

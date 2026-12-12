@@ -1,5 +1,8 @@
 # Comparação entre especificação e checkout
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 A base Git observada é `99bd2e1`, com alterações locais. As suítes locais de contratos, ChainBreak, Evidence Ledger, quality gate, Company Brain, JEV e Runtime Guardian passaram 331 testes no total. O relatório integral em `evidence/gate-report.json` aponta para `f1c334f` e contém falhas. Consulte o [estado da entrega](../ESTADO_DA_ENTREGA.md) para as verificações da revisão local.
 
 ## Lacunas por fluxo
@@ -13,7 +16,7 @@ A base Git observada é `99bd2e1`, com alterações locais. As suítes locais de
 | P0 | JEV e escalonamento | A prova HTTP observou `NOT_CONFIGURED` e `PENDING_REVIEW` no modo offline. | Para validar uso remoto, registrar resposta redigida e verificar escalonamento com o provedor configurado. |
 | P0 | Gate e custódia por SHA | Implementação local disponível; relatório integral está desatualizado. | Rodar o gate para o SHA candidato, registrar a função de cada aprovador e revisar independentemente. |
 | P0 | Landing pública e vídeo de equipe | Build web e base 720p60 de 2min30s existem no checkout. A versão pública atual não foi validada. | URL HTTPS sem login, novo SHA no GitHub e vídeo de até 3 minutos com todos os integrantes em câmera e falando. |
-| P1 | Skills e evidências externas | Pack local com 33 skills e roteamento para 24 domínios. Importação local de SARIF, ASM, Logpush e achados ADK passou. | Publicar o pack com o SHA e registrar o estado de cada integração. Conexões externas necessitam configuração e autorização. |
+| P1 | Skills e evidências externas | Pack local com 34 skills e roteamento para 24 domínios. Importação local de SARIF, ASM, Logpush e achados ADK passou. | Publicar o pack com o SHA e registrar o estado de cada integração. Conexões externas necessitam configuração e autorização. |
 | P1 | Contenção Kali | Há manifesto e recibo redigido versionado. O pacote cobre revisão estática de contenção. | Conferir a atualidade do manifesto e das evidências usando o mesmo SHA. A disponibilidade do runner não foi confirmada. |
 | P1 | Painel completo e estados | A vitrine tem grafo animado, diff, tabela e arquitetura responsiva. O console local exibiu a evidência do MCP autenticado no PR simulado. | Completar a matriz de todos os estados e repetir as verificações para a versão publicada. |
 | P2 | Harness² e demais extensões | Documentados como experimentais ou adaptadores. | Evidência por componente antes de promover status ou ampliar escopo. |

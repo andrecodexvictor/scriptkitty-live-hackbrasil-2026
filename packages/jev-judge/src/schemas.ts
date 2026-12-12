@@ -6,7 +6,7 @@
  */
 
 import * as crypto from 'node:crypto';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 export function canonicalStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') {

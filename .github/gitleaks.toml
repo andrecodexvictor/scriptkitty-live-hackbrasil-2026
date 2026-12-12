@@ -1,0 +1,19 @@
+title = "ScriptKitty Live gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic LAB fixtures, test tokens, and redacted evidence artifacts"
+paths = [
+  '''(^|/)tests/''',
+  '''\.test\.(m?ts|m?js|py)$''',
+  '''^fixtures/''',
+  '''^evidence/''',
+  '''^packages/verification-suite/''',
+]
+regexes = [
+  '''sk-live-demo-token-2026''',
+  '''sk_test_fake_[A-Za-z0-9_]+''',
+  '''lab-decoy''',
+]

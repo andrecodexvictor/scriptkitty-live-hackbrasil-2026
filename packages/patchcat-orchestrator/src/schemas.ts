@@ -3,7 +3,7 @@
  * @description Canonical Zod schemas and governance invariants for `@script-kitty/patchcat-orchestrator`.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 export const Sha256HexSchema = z
   .string()

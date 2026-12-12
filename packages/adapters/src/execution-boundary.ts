@@ -110,13 +110,21 @@ export function sanitizeOutput(raw: string, additionalPatterns: RegExp[] = []): 
     return raw;
   }
 
-  let sanitized = raw;
-
-  // 1. Redact Private Key blocks completely
-  sanitized = sanitized.replace(
-    /-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----/g,
-    '-----BEGIN PRIVATE KEY-----\n[REDACTED PRIVATE KEY]\n-----END PRIVATE KEY-----'
-  );
+  // Scan PEM boundaries once. An incomplete block stays redacted through EOF.
+  const parts: string[] = [];
+  let cursor = 0;
+  let label: string | undefined;
+  for (const match of raw.matchAll(/-----(BEGIN|END) ((?:[A-Z0-9 -]{1,64} )?PRIVATE KEY)-----/g)) {
+    if (!label && match[1] === 'BEGIN') {
+      parts.push(raw.slice(cursor, match.index), '-----BEGIN PRIVATE KEY-----\n[REDACTED PRIVATE KEY]\n-----END PRIVATE KEY-----');
+      label = match[2];
+    } else if (label && match[1] === 'END' && match[2] === label) {
+      cursor = match.index + match[0].length;
+      label = undefined;
+    }
+  }
+  if (!label) parts.push(raw.slice(cursor));
+  let sanitized = parts.join('');
 
   // 2. Redact Bearer tokens
   sanitized = sanitized.replace(/bearer\s+[a-zA-Z0-9_\-\.]{15,}/gi, 'Bearer [REDACTED]');

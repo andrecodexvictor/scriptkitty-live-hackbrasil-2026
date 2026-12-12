@@ -1,5 +1,17 @@
 # Release Notes & Changelog - Script Kitty v1.0.0 🐱🛡️
 
+## Final do Hack Brasil 2026 (12/12/2026)
+
+Trabalho feito depois da submissão, a partir de `c0fafd7`. A lista completa por PR está no [PROVENANCE.md](PROVENANCE.md), seção 1.3, e o estado verificado no [estado da entrega](docs/ESTADO_DA_ENTREGA.md).
+
+- **Gate anti-varredura do produto:** o PatchCat monta o gate para o app analisado (`security.gate.plan`) e prova em LAB que o scanner é contido sem afetar o cliente legítimo (`security.gate.verify`).
+- **Tarefas por achado:** adaptadores de Linear, Slack e e-mail (Resend). Os envios externos ficam bloqueados em LAB.
+- **MCP remoto com login OAuth** (ChatGPT, Claude e outros) e limites dos planos Comunidade, Time, Empresa e Enterprise aplicados pelo motor.
+- **Servidor público:** vitrine, console em `/console/`, MCP em `/mcp` e `/agent/mcp`, gate de borda e imagem `Dockerfile.live` para o Coolify.
+- **Hub defensivo privado e revisão local de repositório** por MCP.
+- **Documentação:** README e estado da entrega atualizados; documentos da submissão marcados como históricos.
+
+
 All notable changes, security modules, and architectural enhancements to Script Kitty are documented in this file.
 
 ---

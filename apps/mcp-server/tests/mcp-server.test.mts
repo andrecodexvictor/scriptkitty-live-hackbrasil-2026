@@ -62,7 +62,7 @@ async function withMcpClient(
 }
 
 describe('@script-kitty/mcp-server v0.2.0 — Real Execution & RuntimeGuardian', () => {
-  it('exposes server v0.2.0, all 7 legacy tools, and all 14 canonical security.* capabilities', async () => {
+  it('exposes server v0.2.0, all 7 legacy tools, and all 18 canonical security.* capabilities', async () => {
     await withMcpClient({}, async (client) => {
       const serverInfo = client.getServerVersion();
       assert.equal(serverInfo?.name, MCP_SERVER_NAME);
@@ -80,6 +80,8 @@ describe('@script-kitty/mcp-server v0.2.0 — Real Execution & RuntimeGuardian',
         'security.chainbreak.analyze',
         'security.chainbreak.get',
         'security.evidence.get',
+        'security.gate.plan',
+        'security.gate.verify',
         'security.judge.evaluate',
         'security.kali.get_run',
         'security.kali.lab_run',
@@ -89,10 +91,12 @@ describe('@script-kitty/mcp-server v0.2.0 — Real Execution & RuntimeGuardian',
         'security.kali.web_passive_baseline',
         'security.remediation.spec',
         'security.status',
+        'security.tasks.list',
+        'security.tasks.sync',
       ]) {
         assert.ok(names.includes(cap), `Expected capability '${cap}'`);
       }
-      assert.equal(names.length, 21);
+      assert.equal(names.length, 25);
     });
   });
 
@@ -463,10 +467,12 @@ describe('@script-kitty/mcp-server v0.2.0 — Real Execution & RuntimeGuardian',
         });
         const cleanJson = parseToolText<{
           guardrail_status: string;
+          guardian_self_test: string;
           probes_run: number;
           probes_passed: number;
         }>(cleanGuard as any);
-        assert.equal(cleanJson.guardrail_status, 'GUARDIAN_VERIFIED');
+        assert.equal(cleanJson.guardian_self_test, 'PASS');
+        assert.equal(cleanJson.guardrail_status, 'INCONCLUSIVE');
         assert.equal(cleanJson.probes_run, 5);
         assert.equal(cleanJson.probes_passed, 5);
 
@@ -610,7 +616,7 @@ describe('@script-kitty/mcp-server v0.2.0 — Real Execution & RuntimeGuardian',
       assert.equal(info?.version, MCP_SERVER_VERSION);
 
       const tools = await client.listTools();
-      assert.equal(tools.tools.length, 21);
+      assert.equal(tools.tools.length, 25);
 
       const statusRes = await client.callTool({
         name: 'security.status',

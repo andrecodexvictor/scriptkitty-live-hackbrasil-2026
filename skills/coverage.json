@@ -166,5 +166,41 @@
     "category": "INTEGRATION",
     "skill": "scriptkitty-kali-lab-evidence",
     "title": "Kali MCP em laboratório"
+  },
+  {
+    "id": "review-router",
+    "category": "ROUTER",
+    "skill": "scriptkitty-review-router",
+    "title": "Plano de revisão"
+  },
+  {
+    "id": "repository-review",
+    "category": "WORKFLOW",
+    "skill": "scriptkitty-repository-review",
+    "title": "Revisão local de repositórios e PRs"
+  },
+  {
+    "id": "policy-review",
+    "category": "WORKFLOW",
+    "skill": "scriptkitty-policy-review",
+    "title": "Revisão de políticas"
+  },
+  {
+    "id": "mitigation-review",
+    "category": "WORKFLOW",
+    "skill": "scriptkitty-mitigation-review",
+    "title": "Verificação da mitigação"
+  },
+  {
+    "id": "mcp-governance",
+    "category": "WORKFLOW",
+    "skill": "scriptkitty-mcp-governance",
+    "title": "Governança MCP"
+  },
+  {
+    "id": "evidence-review",
+    "category": "WORKFLOW",
+    "skill": "scriptkitty-evidence-review",
+    "title": "Revisão de evidências"
   }
 ]

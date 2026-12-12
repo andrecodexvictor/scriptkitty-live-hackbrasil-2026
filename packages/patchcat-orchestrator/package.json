@@ -28,6 +28,6 @@
     "@script-kitty/kali-mcp-assessment": "0.1.0",
     "@script-kitty/quality-gate": "0.1.0",
     "@script-kitty/security-actions": "0.1.0",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   }
 }

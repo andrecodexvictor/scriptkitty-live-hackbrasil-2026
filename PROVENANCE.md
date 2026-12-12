@@ -43,6 +43,21 @@ All core **ScriptKitty Live / PatchCat / ChainBreak** TypeScript packages, deter
 
 ---
 
+### 1.3 Hack Brasil 2026 Final (post-submission, from `2026-12-12`)
+
+Work for the final starts from the final submission (`c0fafd7`). Everything built after the submission and removed on `2026-12-03` stays out. Each line names the pull request against `dev` that carries it.
+
+| Final deliverable | Workspace paths | Provenance status |
+|---|---|---|
+| **Anti-scan gate** (PR #2) | `packages/runtime-guardian/src/scan-gate/*`, `fixtures/gate-lab/*`, `scripts/generate-gate-receipt.mjs`, `vercel-app/src/gate-verification.json` | **New in the final** — ideas from Cerberus, Rafael Santos Freire's own security stack (decaying score, proof-of-work ladder, signed passes, decoys, phased modes), rewritten from scratch for this repository; no Cerberus source code copied. |
+| **Gate MCP actions** (PR #2) | `packages/security-actions/src/capabilities.ts` (`security.gate.plan`, `security.gate.verify`) | **New in the final.** |
+| **Task tracking with Linear, Slack and email (Resend) adapters** (PR #2, PR #3) | `packages/adapters/src/{finding-ticket,linear-issues-adapter,slack-notify-adapter,resend-email-adapter}.ts`, `packages/security-actions/src/tasks.ts` | **New in the final.** External delivery stays blocked in LAB (review by André in PR #2/#3). |
+| **Remote MCP OAuth and subscription plans** (PR #3) | `packages/security-actions/src/{oauth,plans}.ts`, admission hook in `packages/security-actions/src/engine.ts` | **New in the final.** |
+| **Defensive hub, local repository review, public server, console at `/console/`, crawler discovery** (PR #1, André) | See PR #1 | **New in the final** — listed in PR #1. |
+| **Coolify publication, OAuth discovery, security CI, Vite and Zod update** (PR #4, Antigravity) | `scripts/serve-public-demo.mjs`, `Dockerfile.live`, `docs/final/COOLIFY.md`, `.github/**` | **New in the final** — PR #4 also merges PR #1 and PR #3 for integration. |
+| **Plain-language showcase, plans section, SEO and crawler pages** (`final/seo-firecrawl`, Claude subagent; first assigned to Kimi) | `vercel-app/**` | In progress. |
+| **README, delivery status and documentation update** (`final/docs-e-deploy`) | `README.md`, `docs/ESTADO_DA_ENTREGA.md`, historical notes in `docs/` | **New in the final.** |
+
 ## 2. Repository License & Third-Party Dependency Audit
 
 ### 2.1 First-Party License

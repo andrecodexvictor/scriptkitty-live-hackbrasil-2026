@@ -5,5 +5,11 @@
 
 export * from './engine.js';
 export * from './capabilities.js';
+export * from './tasks.js';
+export * from './plans.js';
+export * from './oauth.js';
 export * from './mcp-http.js';
 export * from './mcp-client.js';
+
+export * from './hosted.js';
+export * from './ingress.js';

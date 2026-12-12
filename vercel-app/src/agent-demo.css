@@ -1,0 +1,74 @@
+#agentes {
+  max-width: 1440px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(20px, 5vw, 80px);
+  padding: 48px 24px;
+  scroll-margin-top: 90px;
+  border-top: 1px solid var(--border);
+}
+#agentes > div {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+#agentes h2 {
+  font-size: clamp(1.8rem, 3vw, 2.9rem);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+#agentes small,
+#agentes output,
+#agentes ul {
+  font: 0.82rem/1.7 var(--font-mono);
+  color: var(--primary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#agentes p {
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+#agentes .agent-channel {
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+.agent-link:not([hidden]) {
+  display: flex;
+  gap: 6px;
+}
+.agent-link input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+}
+#agentes summary {
+  cursor: pointer;
+}
+.agent-case {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: clamp(16px, 3vw, 36px);
+}
+.agent-case blockquote {
+  margin: 0;
+  font-size: clamp(1.12rem, 2vw, 1.55rem);
+  line-height: 1.4;
+}
+.agent-case button {
+  justify-self: start;
+}
+@media (max-width: 760px) {
+  #agentes {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 32px 16px;
+  }
+}

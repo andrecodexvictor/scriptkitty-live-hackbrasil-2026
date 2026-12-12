@@ -1,5 +1,8 @@
 # Guia de Gravação & Roteiro HackBR — Vídeo Demo ScriptKitty 2.0 (`PatchCat`)
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Idioma do Vídeo / Narração:** Português (PT-BR)  
 **Duração Alvo:** **2 min 45 s** (janela ideal de 2 a 3 minutos para jurados HackBR)  
 **Modo Demonstrado:** `LAB` (`productionTested=false`, `mergeAllowed=false`, `deployAllowed=false`)  

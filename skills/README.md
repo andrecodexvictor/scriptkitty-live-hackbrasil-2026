@@ -1,11 +1,13 @@
 # ScriptKitty Live · Pacote de skills de domínio
 
-O pacote cobre os **24 domínios** registrados no catálogo embutido do ScriptKitty. São **33 skills** ao incluir quatro fluxos do produto, quatro integrações de evidência e o seletor de domínios. As skills guiam revisões defensivas de artefatos, testes de controle e decisões de mitigação com aprovação humana.
+O pacote cobre os **24 domínios** registrados no catálogo embutido do ScriptKitty. São **34 skills** ao incluir cinco fluxos do produto, quatro integrações de evidência e o seletor de domínios. As skills guiam revisões defensivas de artefatos, testes de controle e decisões de mitigação com aprovação humana.
 
 ## Escolher a cobertura
 
 ```sh
 node skills/plan.mjs --list
+node skills/plan.mjs WORKFLOW ROUTER
+node skills/plan.mjs repository-review scriptkitty-ai-agents
 node skills/plan.mjs security-authorization AGENTSEC_MCP security-ci-cd
 node skills/plan.mjs codex-sarif cloudflare-evidence mantis-findings kali-lab-evidence
 ```
@@ -23,6 +25,7 @@ O [catálogo](coverage.json) associa cada domínio e integração à skill corre
 
 | Skill | Entrega |
 | --- | --- |
+| [Revisão local de repositórios e PRs](scriptkitty-repository-review/SKILL.md) | Vínculo entre revisão, controles de agentes, testes e pendências |
 | [Revisão de políticas](scriptkitty-policy-review/SKILL.md) | Permissão em mudança, rota afetada e referências da política |
 | [Verificação da mitigação](scriptkitty-mitigation-review/SKILL.md) | Reavaliação em memória e preservação dos fluxos legítimos |
 | [Governança MCP](scriptkitty-mcp-governance/SKILL.md) | Ferramentas, escopos, tenant e requisitos de aprovação |
@@ -55,8 +58,9 @@ Em outro cliente compatível com `SKILL.md`, use o mecanismo de importação do 
 Com Node.js 24 e os workspaces da demo compilados, rode da raiz do checkout:
 
 ```sh
+npm run audit:skills
 node scripts/verify-payments-case.mjs
 node scripts/demo-chainbreak-mcp.mjs
 ```
 
-O primeiro comando recalcula a mitigação em memória. O segundo consulta os dois cenários sintéticos pelo servidor MCP local por stdio. O resultado esperado é **1 → 0 rotas proibidas e 3/3 fluxos preservados**. O plano de revisão também funciona fora do checkout com os arquivos do pack.
+A auditoria verifica catálogo, roteamento, nomes e referências locais após o build. O segundo comando recalcula a mitigação em memória. O terceiro consulta os dois cenários sintéticos pelo servidor MCP local por stdio. O resultado esperado é **1 → 0 rotas proibidas e 3/3 fluxos preservados**. O plano de revisão também funciona fora do checkout com os arquivos do pack.

@@ -4,7 +4,7 @@
  * (deterministic policy graph & reachability engine for ScriptKitty Live — PatchCat).
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import type { ValidationResult } from '@script-kitty/contracts';
 
 // ============================================================================

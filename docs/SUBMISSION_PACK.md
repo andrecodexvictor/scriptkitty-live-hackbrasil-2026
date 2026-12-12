@@ -1,5 +1,8 @@
 # Hack Brasil 2026 — Official Submission Package (`docs/SUBMISSION_PACK.md`)
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Product:** **ScriptKitty Live**  
 **Autonomous Security Agent:** **PatchCat**  
 **Primary Capability:** **ChainBreak** (Deterministic Policy-Graph & Attack-Path Reachability)  

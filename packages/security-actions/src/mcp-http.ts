@@ -15,7 +15,7 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import {
   ActionEngineError,
   AuthPrincipalSchema,
@@ -56,6 +56,8 @@ export interface McpHttpServerOptions {
     req: http.IncomingMessage
   ) => Promise<AuthPrincipal | null> | AuthPrincipal | null;
   allowStatelessRequests?: boolean;
+  /** Value of WWW-Authenticate on 401; for OAuth, see oauthChallengeHeader(). Default: "Bearer". */
+  wwwAuthenticate?: string;
   maxSessions?: number;
   maxConcurrentRequests?: number;
 }
@@ -820,7 +822,7 @@ export async function startMcpHttpServer(
           return;
         }
         sendJsonRpcHttpError(res, 401, -32001, 'Unauthorized', {
-          'WWW-Authenticate': 'Bearer',
+          'WWW-Authenticate': options.wwwAuthenticate ?? 'Bearer',
         });
         return;
       }

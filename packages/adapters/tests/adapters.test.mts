@@ -119,6 +119,16 @@ describe('ScriptKitty 2.0 Adapter Architecture Suite', () => {
       assert(clean.includes('[REDACTED PRIVATE KEY]'));
     });
 
+    it('sanitizeOutput: covers multiple PEM labels and incomplete private keys', () => {
+      const pem = (label: string) => `-----BEGIN ${label}-----\nfixture\n-----END ${label}-----`;
+      const value = sanitizeOutput(pem('PRIVATE KEY') + ' safe ' + pem('EC PRIVATE KEY') + ' tail');
+      assert.equal(value.split('[REDACTED PRIVATE KEY]').length, 3);
+      assert(value.includes(' safe ') && value.endsWith(' tail'));
+      assert(!value.includes('fixture'));
+      const truncated = '-----BEGIN PRIVATE KEY-----\nfixture'.repeat(2000); // synthetic ...sample... key
+      assert(!sanitizeOutput(truncated).includes('fixture'));
+    });
+
     it('sanitizeOutput: preserves non-secret text and normal code lines', () => {
       const code = 'function calculateTotal(price: number, taxRate: number) { return price * (1 + taxRate); }';
       const clean = sanitizeOutput(code);

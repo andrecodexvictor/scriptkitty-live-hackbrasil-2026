@@ -1,8 +1,11 @@
 # Skills, integrações e contenção
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Pack de domínio
 
-Use `skills/coverage.json` como índice. O pack inclui 33 skills: 24 domínios do catálogo embutido, quatro fluxos do produto, quatro imports de evidência e um seletor. Os domínios distribuem-se entre AppSec, AgentSec e MCP, cadeia de software e nuvem. O seletor retorna o plano. Cada skill informa entradas, análise e evidência esperada.
+Use `skills/coverage.json` como índice. O pack inclui 34 skills. São 24 domínios do catálogo embutido, cinco fluxos do produto, quatro integrações de evidência e um seletor. Os domínios distribuem-se entre AppSec, AgentSec e MCP, cadeia de software e nuvem. O seletor retorna o plano. Cada skill informa entradas, análise e evidência esperada.
 
 ```sh
 node skills/plan.mjs --list

@@ -12,7 +12,7 @@
 
 import { execFile as nodeExecFile } from 'node:child_process';
 import * as path from 'node:path';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { sanitizeOutput } from '../../adapters/dist/index.js';
 import {
   type SafeKaliArgvSpec,

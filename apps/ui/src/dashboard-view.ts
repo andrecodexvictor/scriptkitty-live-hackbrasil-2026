@@ -67,6 +67,10 @@ const CANONICAL_OFFLINE_TOOLS = [
   'security.audit.start',
   'security.audit.get',
   'security.evidence.get',
+  'security.gate.plan',
+  'security.gate.verify',
+  'security.tasks.sync',
+  'security.tasks.list',
   'security.kali.lab_run',
   'security.kali.service_inventory',
   'security.kali.tls_review',
@@ -551,6 +555,10 @@ function formatUnifiedDiffHtml(diff: string): string {
     .join('');
 }
 
+function hostedConsole(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.location?.pathname?.startsWith('/console/'));
+}
+
 function renderHeaderHtml(
   state: DashboardState,
   currentTheme: 'light' | 'dark',
@@ -606,9 +614,9 @@ function renderHeaderHtml(
           ${escapeHtml(currentTheme === 'light' ? t.themeDark : t.themeLight)}
         </button>
 
-        <button class="icon-btn" id="btn-open-keys" type="button">
+        ${hostedConsole() ? '' : `<button class="icon-btn" id="btn-open-keys" type="button">
           ${escapeHtml(t.btnKeys)}
-        </button>
+        </button>`}
 
         <select id="select-lang" class="topbar-select" aria-label="Interface Language">
           <option value="en" ${state.language === 'en' ? 'selected' : ''}>EN</option>
@@ -731,10 +739,12 @@ function renderSidebarHtml(
         <span class="mono">${isLive ? 'MCP Live' : 'Deterministic'}</span>
       </summary>
       <div class="mcp-config-stack">
+        ${hostedConsole() ? '<code>/mcp · LAB · ' + escapeHtml(state.adjudication.decisionSource) + '</code>' : `
         <label class="field-label" for="input-mcp-url">Loopback Endpoint</label>
         <input type="text" id="input-mcp-url" class="form-control" value="${escapeHtml(state.mcp.url)}" placeholder="http://127.0.0.1:3847/mcp" />
         <label class="field-label" for="input-mcp-token">Bearer Token (Volatile Memory)</label>
         <input type="password" id="input-mcp-token" class="form-control" value="" placeholder="${state.mcp.hasBearerToken ? '•••••••• (loaded in memory)' : 'Optional Bearer token'}" />
+        `}
         <div class="mcp-btn-row">
           <button type="button" class="btn btn-primary btn-xs" id="btn-mcp-connect">Connect MCP</button>
           <button type="button" class="btn btn-secondary btn-xs" id="btn-mcp-reset">Lab Mode</button>
@@ -743,7 +753,7 @@ function renderSidebarHtml(
           <div>Session: <span class="mono">${escapeHtml(state.mcp.sessionId ?? 'offline (deterministic)')}</span></div>
           <div>Advisory Provider: <span class="mono">${escapeHtml(srv?.jevProviderStatus ?? state.adjudication.providerStatus)}</span></div>
           <div>Verification Sandbox: <span class="mono">${escapeHtml(srv?.kaliMcpStatus ?? 'ISOLATED_STANDBY')}</span></div>
-          <div>Active Model: <span class="mono">${escapeHtml(state.aiConfig.activeProvider.toUpperCase())}</span></div>
+          ${hostedConsole() ? '' : `<div>Active Model: <span class="mono">${escapeHtml(state.aiConfig.activeProvider.toUpperCase())}</span></div>`}
           ${
             state.mcp.lastFallbackReason
               ? `<div class="fallback-note" id="txt-mcp-fallback">Fallback: ${escapeHtml(state.mcp.lastFallbackReason)}</div>`
@@ -1281,7 +1291,7 @@ function renderEditorialSectionsHtml(state: DashboardState): string {
 }
 
 function renderModalHtml(state: DashboardState): string {
-  if (!state.showKeyModal) return '';
+  if (hostedConsole() || !state.showKeyModal) return '';
   return `
     <div class="modal-overlay" id="modal-overlay">
       <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-keys-title">

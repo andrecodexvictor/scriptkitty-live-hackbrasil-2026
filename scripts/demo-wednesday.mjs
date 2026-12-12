@@ -404,7 +404,7 @@ async function runDemo() {
 
     const toolsList = await alphaClient.listTools();
     const toolNames = toolsList.tools.map((t) => t.name).sort();
-    assert.equal(toolNames.length, 14);
+    assert.equal(toolNames.length, 18);
     assert.deepEqual(toolNames, [...SECURITY_CAPABILITY_IDS].sort());
 
     const mcpAnalyze = await alphaClient.callToolJson('security.chainbreak.analyze', {

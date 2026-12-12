@@ -967,7 +967,7 @@ describe('Tier 6: Integrated ScriptKitty 2.0 & PatchCat Live E2E Suite', () => {
 
         const toolsRes = await alphaClient.listTools();
         const toolNames = toolsRes.tools.map((t) => t.name).sort();
-        assert.equal(toolNames.length, 14);
+        assert.equal(toolNames.length, 18);
         assert.deepEqual(toolNames, [...SECURITY_CAPABILITY_IDS].sort());
 
         // 3. security.status via MCP confirms live LAB + honest adapter states

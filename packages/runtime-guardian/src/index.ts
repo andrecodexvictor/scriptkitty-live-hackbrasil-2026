@@ -7,6 +7,7 @@
 export * from './types.js';
 export * from './traffic-guard.js';
 export * from './traffic-http.js';
+export * as scanGate from './scan-gate/index.js';
 
 // Tool Poisoning Defense
 export {

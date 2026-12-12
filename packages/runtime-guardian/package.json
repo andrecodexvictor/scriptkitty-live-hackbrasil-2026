@@ -45,6 +45,11 @@
       "types": "./dist/middleware.d.ts",
       "import": "./dist/middleware.js",
       "default": "./dist/middleware.js"
+    },
+    "./scan-gate": {
+      "types": "./dist/scan-gate/index.d.ts",
+      "import": "./dist/scan-gate/index.js",
+      "default": "./dist/scan-gate/index.js"
     }
   },
   "scripts": {

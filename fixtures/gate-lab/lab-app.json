@@ -1,0 +1,15 @@
+{
+  "appId": "lab-app",
+  "source": "apps/lab-app/src/index.ts (routes as served by the LAB application)",
+  "synthetic": false,
+  "routes": [
+    { "path": "/health", "methods": ["GET"], "kind": "health" },
+    { "path": "/api/health", "methods": ["GET"], "kind": "health" },
+    { "path": "/api/incidents/search", "methods": ["GET"], "kind": "api", "authenticated": true },
+    { "path": "/api/search", "methods": ["GET"], "kind": "api", "authenticated": true },
+    { "path": "/api/diagnostics/ping", "methods": ["POST"], "kind": "api", "authenticated": true },
+    { "path": "/api/ping", "methods": ["POST"], "kind": "api", "authenticated": true },
+    { "path": "/api/reports/:id", "methods": ["GET"], "kind": "api", "authenticated": true },
+    { "path": "/api/incidents/:id", "methods": ["GET"], "kind": "api", "authenticated": true }
+  ]
+}

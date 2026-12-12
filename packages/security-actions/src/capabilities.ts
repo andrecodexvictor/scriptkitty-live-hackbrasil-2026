@@ -1,16 +1,33 @@
 /**
  * @file packages/security-actions/src/capabilities.ts
- * @description Registers the 14 Security Action Engine capabilities over ChainBreak,
+ * @description Registers the 18 Security Action Engine capabilities over ChainBreak,
  * JEV-as-a-Judge, CompanyBrainStore, and Hardened Kali LAB_SYNTHETIC Verification:
  * - Core 5: `security.chainbreak.analyze`, `security.chainbreak.get`,
  *   `security.judge.evaluate`, `security.remediation.spec`, `security.status`
  * - Audit & Evidence 3: `security.audit.start`, `security.audit.get`, `security.evidence.get`
+ * - Anti-scan gate 2: `security.gate.plan`, `security.gate.verify` (LAB inventories, human approval)
+ * - Tasks 2: `security.tasks.sync`, `security.tasks.list` (tenant-local only in LAB)
  * - Kali LAB_SYNTHETIC 6: `security.kali.lab_run`, `security.kali.service_inventory`,
  *   `security.kali.tls_review`, `security.kali.web_passive_baseline`,
  *   `security.kali.local_code_scan`, `security.kali.get_run`
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import {
+  planScanGate,
+  verifyScanGate,
+  type GateInventory,
+} from '../../runtime-guardian/dist/scan-gate/index.js';
+import {
+  createTaskIntegrations,
+  severityOf,
+  ticketFromPath,
+  type IntegrationsOptions,
+  type TaskRecord,
+} from './tasks.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -75,6 +92,10 @@ export const SECURITY_CAPABILITY_IDS = [
   'security.audit.start',
   'security.audit.get',
   'security.evidence.get',
+  'security.gate.plan',
+  'security.gate.verify',
+  'security.tasks.sync',
+  'security.tasks.list',
   'security.kali.lab_run',
   'security.kali.service_inventory',
   'security.kali.tls_review',
@@ -99,6 +120,10 @@ export interface CreateSecurityActionEngineOptions {
   store?: CompanyBrainStore;
   dbPath?: string;
   fixturesDir?: string;
+  /** Directory with the anti-scan gate route inventories (defaults to fixtures/gate-lab). */
+  gateInventoriesDir?: string;
+  /** Optional configuration for status reporting only. LAB never contacts external services. */
+  integrations?: IntegrationsOptions;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -275,6 +300,86 @@ const RemediationSpecOutputSchema = z.object({
   deployAllowed: z.literal(false),
 });
 
+/** Closed list: the gate only plans and verifies inventories shipped with the LAB. */
+export const GATE_INVENTORY_IDS = ['lab-app', 'payments-portal'] as const;
+
+const GatePlanInputSchema = z
+  .object({
+    inventoryId: z.enum(GATE_INVENTORY_IDS),
+    targetMode: z.enum(['SUSPECT', 'ALL']).optional(),
+  })
+  .strict();
+
+const GatePlanOutputSchema = z.object({
+  inventoryId: z.enum(GATE_INVENTORY_IDS),
+  synthetic: z.boolean(),
+  spec: z.record(z.unknown()),
+  specSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  mode: z.literal('LAB'),
+  requiresHumanApproval: z.literal(true),
+  autoApplyAllowed: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+});
+
+const GateVerifyOutputSchema = z.object({
+  inventoryId: z.enum(GATE_INVENTORY_IDS),
+  synthetic: z.boolean(),
+  status: z.enum(['VERIFIED_IN_LAB', 'INCONCLUSIVE']),
+  specSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  merkleRoot: z.string().regex(/^[0-9a-f]{64}$/),
+  leafCount: z.number().int().positive(),
+  profiles: z.array(z.record(z.unknown())),
+  checks: z.array(z.object({ id: z.string(), description: z.string(), passed: z.boolean() })),
+  gateStats: z.record(z.unknown()),
+  releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
+  mode: z.literal('LAB'),
+  requiresHumanApproval: z.literal(true),
+  autoApplyAllowed: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+  externalExecution: z.literal(false),
+});
+
+const TasksSyncInputSchema = z
+  .object({ analysisId: z.string().trim().min(1, 'analysisId is required') })
+  .strict();
+
+const IntegrationStateSchema = z.enum(['BLOCKED_IN_LAB', 'NOT_CONFIGURED']);
+const NotifyOutcomeSchema = z.object({ state: IntegrationStateSchema });
+const TaskRecordSchema = z.object({
+  fingerprint: z.string(),
+  severity: z.enum(['P0', 'P1', 'P2', 'P3']),
+  title: z.string(),
+  analysisId: z.string(),
+  pathId: z.string(),
+  status: z.enum(['OPEN', 'FIX_VERIFIED_PENDING_REVIEW']),
+  linear: z.object({ identifier: z.string(), url: z.string() }).nullable(),
+  updatedAt: z.string(),
+});
+
+const TasksSyncOutputSchema = z.object({
+  analysisId: z.string(),
+  tasks: z.array(TaskRecordSchema.extend({ linearResult: NotifyOutcomeSchema, slackResult: NotifyOutcomeSchema })),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  closesIssues: z.literal(false),
+  mode: z.literal('LAB'),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+});
+
+const TasksListOutputSchema = z.object({
+  tasks: z.array(TaskRecordSchema.extend({ linearState: z.string().nullable() })),
+  pending: z.number().int().nonnegative(),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  mode: z.literal('LAB'),
+});
+
+function defaultGateInventoriesDir(): string {
+  const candidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/gate-lab');
+  return fs.existsSync(candidate) ? candidate : path.resolve(process.cwd(), 'fixtures/gate-lab');
+}
+
 const StatusInputSchema = z.object({}).strict();
 
 const StatusOutputSchema = z.object({
@@ -412,6 +517,7 @@ export function createSecurityActionRuntime(
   const nowFn = options.now ?? (() => new Date().toISOString());
   const engineName = options.name ?? '@script-kitty/security-actions';
   const engineVersion = options.version ?? '0.1.0';
+  const tasks = createTaskIntegrations(options.integrations);
 
   const analyzeCapability = defineCapability({
     id: 'security.chainbreak.analyze',
@@ -698,26 +804,15 @@ export function createSecurityActionRuntime(
           );
         }
 
-        let spec = store.getRemediationSpecForPath(
-          ctx.tenantId,
-          input.analysisId,
-          input.pathId
-        );
+        // Reading a proposal must not backfill storage or update task state.
+        const spec = store.getRemediationSpecForPath(ctx.tenantId, input.analysisId, input.pathId)
+          ?? analysis.remediationSpecs.find((s) => s.pathId === input.pathId);
         if (!spec) {
-          const fromAnalysis = analysis.remediationSpecs.find(
-            (s) => s.pathId === input.pathId
+          throw new ActionEngineError(
+            'NOT_FOUND',
+            `RemediationSpec for path '${input.pathId}' not available`,
+            { correlationId: ctx.correlationId }
           );
-          if (!fromAnalysis) {
-            throw new ActionEngineError(
-              'NOT_FOUND',
-              `RemediationSpec for path '${input.pathId}' not available`,
-              { correlationId: ctx.correlationId }
-            );
-          }
-          spec = store.saveRemediationSpec(ctx.tenantId, fromAnalysis, {
-            actorPrincipalId: ctx.principal.principalId,
-            correlationId: ctx.correlationId,
-          });
         }
 
         let verification: z.infer<typeof RemediationSpecOutputSchema>['verification'];
@@ -844,6 +939,17 @@ export function createSecurityActionRuntime(
             mode: 'LAB_SANDBOX_ONLY',
             actions: [...KALI_LAB_ACTION_IDS],
             externalExecution: false,
+          },
+          taskIntegrations: {
+            ...tasks.integrations,
+            externalExecution: false,
+            closesIssues: false,
+          },
+          scanGate: {
+            status: 'READY',
+            mode: 'LAB',
+            inventories: [...GATE_INVENTORY_IDS],
+            requiresHumanApproval: true,
           },
           actionEngine: {
             status: 'READY',
@@ -1468,6 +1574,193 @@ export function createSecurityActionRuntime(
     }),
   ];
 
+  const gateInventoriesDir = options.gateInventoriesDir ?? defaultGateInventoriesDir();
+  const loadGateInventory = (
+    inventoryId: (typeof GATE_INVENTORY_IDS)[number],
+    ctx: CapabilityRunContext
+  ): { inventory: GateInventory; synthetic: boolean } => {
+    try {
+      const raw = JSON.parse(
+        fs.readFileSync(path.join(gateInventoriesDir, `${inventoryId}.json`), 'utf8')
+      ) as GateInventory & { synthetic?: boolean };
+      if (raw.appId !== inventoryId || !Array.isArray(raw.routes)) {
+        throw new Error(`Inventory '${inventoryId}' does not match its file`);
+      }
+      return { inventory: { appId: raw.appId, routes: raw.routes }, synthetic: raw.synthetic === true };
+    } catch (err) {
+      throw new ActionEngineError(
+        'EXECUTION_FAILED',
+        `Gate inventory '${inventoryId}' could not be loaded: ${err instanceof Error ? err.message : String(err)}`,
+        { correlationId: ctx.correlationId, publicMessage: 'Gate inventory unavailable' }
+      );
+    }
+  };
+
+  const gatePlanCapability = defineCapability({
+    id: 'security.gate.plan',
+    title: 'Anti-Scan Gate Plan',
+    description:
+      'Builds an anti-scan gate specification for a LAB route inventory: guarded routes, exemptions, decoys that do not collide with real routes, proof-of-work ladder, rollout phases and configuration snippets. A proposal only: requires human approval.',
+    inputSchema: GatePlanInputSchema,
+    outputSchema: GatePlanOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 2,
+      timeoutMs: 5_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const { inventory, synthetic } = loadGateInventory(input.inventoryId, ctx);
+      const spec = planScanGate(inventory, { targetMode: input.targetMode ?? 'SUSPECT' });
+      return {
+        inventoryId: input.inventoryId,
+        synthetic,
+        spec: spec as unknown as Record<string, unknown>,
+        specSha256: spec.specSha256,
+        mode: 'LAB' as const,
+        requiresHumanApproval: true as const,
+        autoApplyAllowed: false as const,
+        mergeAllowed: false as const,
+        deployAllowed: false as const,
+      };
+    },
+  });
+
+  const gateVerifyCapability = defineCapability({
+    id: 'security.gate.verify',
+    title: 'Anti-Scan Gate LAB Verification',
+    description:
+      'Rebuilds the gate specification server-side and runs synthetic traffic against it in memory (scanner, legitimate session, second tenant, crawler, proof-of-work solver). Returns a Merkle-rooted receipt; VERIFIED_IN_LAB only when the scanner is contained and the other profiles are unaffected.',
+    inputSchema: GatePlanInputSchema,
+    outputSchema: GateVerifyOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 5,
+      timeoutMs: 15_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const { inventory, synthetic } = loadGateInventory(input.inventoryId, ctx);
+      const spec = planScanGate(inventory, { targetMode: input.targetMode ?? 'SUSPECT' });
+      const receipt = verifyScanGate(spec);
+      return {
+        inventoryId: input.inventoryId,
+        synthetic,
+        status: receipt.status,
+        specSha256: receipt.specSha256,
+        merkleRoot: receipt.merkleRoot,
+        leafCount: receipt.leafCount,
+        profiles: receipt.profiles as unknown as Array<Record<string, unknown>>,
+        checks: receipt.checks,
+        gateStats: receipt.gateStats as unknown as Record<string, unknown>,
+        releaseDecision: receipt.releaseDecision,
+        mode: 'LAB' as const,
+        requiresHumanApproval: true as const,
+        autoApplyAllowed: false as const,
+        mergeAllowed: false as const,
+        deployAllowed: false as const,
+        externalExecution: false as const,
+      };
+    },
+  });
+
+  const tasksSyncCapability = defineCapability({
+    id: 'security.tasks.sync',
+    title: 'Sync Findings To Tasks',
+    description:
+      'Tracks findings locally for this tenant. LAB never contacts Linear or Slack.',
+    inputSchema: TasksSyncInputSchema,
+    outputSchema: TasksSyncOutputSchema,
+    access: {
+      requiredScopes: ['security:remediate'],
+      costUnits: 3,
+      timeoutMs: 30_000,
+    },
+    annotations: {
+      readOnly: false,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      try {
+        const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
+        const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
+        for (const path of analysis.paths) {
+          const ticket = ticketFromPath(ctx.tenantId, path, analysis);
+          const previous = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
+          const record: TaskRecord = {
+            fingerprint: ticket.fingerprint,
+            severity: severityOf(path.riskRecommendation),
+            title: ticket.title,
+            analysisId: analysis.analysisId,
+            pathId: path.pathId,
+            status: previous?.status ?? 'OPEN',
+            linear: null,
+            updatedAt: previous?.analysisId === analysis.analysisId ? previous.updatedAt : nowFn(),
+          };
+          tasks.registry.put(ctx.tenantId, record);
+          synced.push({
+            ...record,
+            linearResult: { state: tasks.integrations.linear },
+            slackResult: { state: tasks.integrations.slack },
+          });
+        }
+        return {
+          analysisId: analysis.analysisId,
+          tasks: synced,
+          integrations: tasks.integrations,
+          closesIssues: false as const,
+          mode: 'LAB' as const,
+          mergeAllowed: false as const,
+          deployAllowed: false as const,
+        };
+      } catch (err) {
+        throw mapDomainError(err, ctx);
+      }
+    },
+  });
+
+  const tasksListCapability = defineCapability({
+    id: 'security.tasks.list',
+    title: 'List Pending Security Tasks',
+    description:
+      'Lists tasks held in memory for this tenant. No external requests.',
+    inputSchema: StatusInputSchema,
+    outputSchema: TasksListOutputSchema,
+    access: {
+      requiredScopes: ['security:read'],
+      costUnits: 1,
+      timeoutMs: 15_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(_input, ctx) {
+      const local = tasks.registry.list(ctx.tenantId);
+      const listed = local.map((t) => ({ ...t, linearState: null }));
+      return {
+        tasks: listed,
+        pending: listed.filter((t) => t.status === 'OPEN').length,
+        integrations: tasks.integrations,
+        mode: 'LAB' as const,
+      };
+    },
+  });
+
   const engine = createEngine({
     name: engineName,
     version: engineVersion,
@@ -1480,6 +1773,10 @@ export function createSecurityActionRuntime(
       auditStartCapability,
       auditGetCapability,
       evidenceGetCapability,
+      gatePlanCapability,
+      gateVerifyCapability,
+      tasksSyncCapability,
+      tasksListCapability,
       ...kaliLabCapabilities,
     ],
     defaultTimeoutMs: options.defaultTimeoutMs,

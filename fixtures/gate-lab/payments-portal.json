@@ -1,0 +1,15 @@
+{
+  "appId": "payments-portal",
+  "source": "Synthetic payments portal for the anti-scan gate LAB (no real system behind it)",
+  "synthetic": true,
+  "routes": [
+    { "path": "/", "methods": ["GET"], "kind": "page" },
+    { "path": "/pricing", "methods": ["GET"], "kind": "page" },
+    { "path": "/login", "methods": ["GET", "POST"], "kind": "page" },
+    { "path": "/dashboard", "methods": ["GET"], "kind": "page", "authenticated": true },
+    { "path": "/api/invoices", "methods": ["GET"], "kind": "api", "authenticated": true },
+    { "path": "/api/invoices/:id", "methods": ["GET"], "kind": "api", "authenticated": true },
+    { "path": "/api/webhooks/payments", "methods": ["POST"], "kind": "machine" },
+    { "path": "/healthz", "methods": ["GET"], "kind": "health" }
+  ]
+}

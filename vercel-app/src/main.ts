@@ -1,4 +1,6 @@
 import './style.css';
+import { hostedLab } from './lab-client';
+import { createLiveLab } from './live-lab';
 import { renderArchitecture } from './architecture';
 import { mountRuntimeDefense, renderRuntimeDefense } from './runtime-defense';
 import verification from './payments-verification.json';
@@ -192,6 +194,7 @@ function writeSession(key: string, val: string): void {
   }
 }
 
+let liveLab: ReturnType<typeof createLiveLab> | undefined;
 let currentLang: Lang = readSession('scriptkitty.vercel.lang') === 'en' ? 'en' : 'pt';
 let currentTheme: Theme = readSession('scriptkitty.vercel.theme') === 'light' ? 'light' : 'dark';
 let activeScenarioId: ScenarioId = 'payments-lab/unsafe-rollout';
@@ -314,11 +317,13 @@ function render(focusId = document.activeElement?.id): void {
             <h1 class="hero-display-title">${t.heroH1}</h1>
             <p class="hero-lead">${t.heroLead}</p>
             <a class="btn btn-primary" data-investigate="risk" href="#console">${t.ctaExplore} <span aria-hidden="true">→</span></a>
+            <a class="lab-jump" hidden href="#ao-vivo"></a>
           </div>
           ${renderCaseFilm(isPt)}
         </section>
       </div>
 
+      <div hidden id="lab-slot"></div>
       <section id="video-produto" class="product-demo" aria-labelledby="product-demo-title">
         <div class="product-demo-copy">
           <h2 id="product-demo-title">${isPt ? 'Uma permissão muda o risco do rollout' : 'One permission changes the rollout risk'}</h2>
@@ -684,6 +689,7 @@ function render(focusId = document.activeElement?.id): void {
     </footer>
   `;
 
+  attachLab();
   if (previousVideo) {
     const placeholder = app.querySelector<HTMLVideoElement>('.demo-player video');
     if (placeholder) {
@@ -782,3 +788,19 @@ function selectScenario(tab: HTMLButtonElement): void {
 }
 
 render();
+
+function attachLab(): void {
+  const jump = document.querySelector<HTMLAnchorElement>('.lab-jump');
+  const slot = document.getElementById('lab-slot');
+  if (!liveLab || !slot || !jump) return;
+  jump.hidden = false;
+  jump.textContent = currentLang === 'pt' ? 'Acompanhar o MCP ao vivo ↓' : 'Follow the live MCP run ↓';
+  liveLab(slot, currentLang === 'pt');
+}
+
+void hostedLab().then(available => {
+  if (!available) return;
+  liveLab = createLiveLab();
+  attachLab();
+  if (location.hash === '#ao-vivo') document.getElementById('ao-vivo')?.scrollIntoView();
+});

@@ -100,6 +100,20 @@ test('OAuth: the Comunidade plan has no remote access; JWKS is fetched over http
   assert.deepEqual(protectedResourceMetadata({ resource: AUDIENCE, issuer: ISSUER }).authorization_servers, [ISSUER]);
 });
 
+test('OAuth denies missing plans and expired keys when the provider is offline', async () => {
+  const cfg = { issuer: ISSUER, audience: AUDIENCE, now: () => NOW };
+  const token = jwt(base());
+  assert.equal(await createOAuthAuthenticator({ ...cfg, jwks })(token), null);
+  let time = NOW;
+  const auth = createOAuthAuthenticator({
+    ...cfg, now: () => time, jwksUrl: 'https://login.example.test/keys', jwksCacheMs: 1000,
+    fetchImpl: async () => time === NOW ? Response.json(jwks) : new Response(null, { status: 503 }),
+  }, { plans: teamPlans() });
+  assert.ok(await auth(token));
+  time += 1001;
+  assert.equal(await auth(token), null);
+});
+
 test('Plans: approved catalog, monthly budget and remote access enforced by the engine', async () => {
   assert.equal(PLAN_CATALOG.team.priceBrlMonthly, 490);
   assert.equal(PLAN_CATALOG.business.priceBrlMonthly, 1990);
@@ -135,7 +149,8 @@ test('Plans: approved catalog, monthly budget and remote access enforced by the 
   }
 });
 
-test('Plans: without integrations in the plan, tasks never leave for Linear or Slack', async () => {
+for (const plan of ['community', 'team'] as const) {
+test('Plans: LAB tasks stay offline on ' + plan, async () => {
   let called = false;
   const fetchImpl = (async () => {
     called = true;
@@ -143,7 +158,7 @@ test('Plans: without integrations in the plan, tasks never leave for Linear or S
   }) as typeof fetch;
   const runtime = createSecurityActionRuntime({
     fixturesDir: FIXTURES_DIR,
-    plans: new PlanLedger({ now: () => new Date(NOW) }),
+    plans: new PlanLedger({ assignments: { 'acme-pay': plan }, now: () => new Date(NOW) }),
     integrations: { linear: { apiKey: 'k', teamId: 't', fetchImpl }, slack: { botToken: 'x', channelId: 'C', fetchImpl } },
   });
   const principal: AuthPrincipal = { principalId: 'dev', tenantId: 'acme-pay', roles: [], scopes: ['security:analyze', 'security:remediate'] };
@@ -151,13 +166,15 @@ test('Plans: without integrations in the plan, tasks never leave for Linear or S
     const analyzed = await runtime.engine.invoke<{ analysis: { analysisId: string } }>('security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' }, { principal, source: 'test' });
     const synced = await runtime.engine.invoke<{ tasks: Array<{ linearResult: { state: string }; slackResult: { state: string } }> }>(
       'security.tasks.sync', { analysisId: analyzed.analysis.analysisId }, { principal, source: 'test' });
-    assert.equal(synced.tasks[0].linearResult.state, 'PLAN_NOT_INCLUDED');
-    assert.equal(synced.tasks[0].slackResult.state, 'PLAN_NOT_INCLUDED');
+    assert.equal(synced.tasks[0].linearResult.state, plan === 'team' ? 'BLOCKED_IN_LAB' : 'PLAN_NOT_INCLUDED');
+    assert.equal(synced.tasks[0].slackResult.state, plan === 'team' ? 'BLOCKED_IN_LAB' : 'PLAN_NOT_INCLUDED');
     assert.equal(called, false);
   } finally {
     runtime.close();
   }
 });
+
+}
 
 test('Remote MCP over HTTP: OAuth JWT in, plan shown in status, 401 points to the resource metadata', async () => {
   const plans = teamPlans();

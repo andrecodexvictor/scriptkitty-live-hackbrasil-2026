@@ -110,8 +110,8 @@ function grantedScopes(payload: Record<string, unknown>): string[] {
 
 class JwksCache {
   private keys = new Map<string, KeyObject>();
-  private fetchedAt = 0;
-  private lastAttempt = 0;
+  private fetchedAt?: number;
+  private lastAttempt = -Infinity;
 
   constructor(private readonly config: OAuthResourceConfig) {
     if (config.jwks) this.load(config.jwks);
@@ -135,8 +135,10 @@ class JwksCache {
 
   async get(kid: string, now: number): Promise<KeyObject | undefined> {
     const ttl = this.config.jwksCacheMs ?? 600_000;
-    const stale = now - this.fetchedAt > ttl;
-    if (this.config.jwksUrl && (stale || (!this.keys.has(kid) && now - this.lastAttempt > 30_000))) {
+    if (!this.config.jwksUrl) return this.keys.get(kid);
+    const stale = this.fetchedAt === undefined || now - this.fetchedAt >= ttl;
+    if (stale && now - this.lastAttempt < Math.min(ttl, 30_000)) return undefined;
+    if (stale || (!this.keys.has(kid) && now - this.lastAttempt > 30_000)) {
       this.lastAttempt = now;
       try {
         const response = await (this.config.fetchImpl ?? fetch)(this.config.jwksUrl, {
@@ -149,9 +151,10 @@ class JwksCache {
           this.fetchedAt = now;
         }
       } catch {
-        // Keep the keys we have; an unknown kid is refused below.
+        // Missing provider data cannot renew the validity of cached keys.
       }
     }
+    if (this.fetchedAt === undefined || now - this.fetchedAt >= ttl) return undefined;
     return this.keys.get(kid);
   }
 }
@@ -159,7 +162,7 @@ class JwksCache {
 /**
  * Builds the `authenticateToken` hook for `startMcpHttpServer`. Returns null (HTTP 401) for any
  * token that fails a check, and for tenants whose plan does not include remote MCP.
- * Example: startMcpHttpServer(engine, { authenticateToken: createOAuthAuthenticator(oauthConfigFromEnv()!) })
+ * Example: startMcpHttpServer(engine, { authenticateToken: createOAuthAuthenticator(oauthConfigFromEnv()!, { plans }) })
  */
 export function createOAuthAuthenticator(
   config: OAuthResourceConfig,
@@ -172,6 +175,7 @@ export function createOAuthAuthenticator(
   const jwks = new JwksCache(config);
 
   return async (token) => {
+    if (!options.plans) return null;
     const jwt = splitJwt(token);
     if (!jwt) return null;
     const alg = jwt.header.alg as OAuthAlgorithm;
@@ -190,7 +194,7 @@ export function createOAuthAuthenticator(
     if (typeof p.sub !== 'string' || p.sub.length === 0 || p.sub.length > 128) return null;
     const scopes = grantedScopes(p);
     if (scopes.length === 0) return null;
-    if (options.plans && !options.plans.planFor(tenantId).remoteMcp) return null;
+    if (!options.plans.planFor(tenantId).remoteMcp) return null;
 
     return {
       principalId: `oauth:${p.sub}`,

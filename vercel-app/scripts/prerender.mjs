@@ -170,8 +170,8 @@ function homeMain(lang) {
       <div class="hero-band">
         <section class="hero-section">
           <div class="hero-intro">
-            <h1>ScriptKitty Live</h1>
-            <p class="hero-display-title">${esc(t.heroTitle)}</p>
+            <p class="hero-kicker">ScriptKitty Live</p>
+            <h1 class="hero-display-title">${esc(t.heroTitle)}</h1>
             <p class="hero-lead">${esc(t.heroLead)}</p>
             ${renderHeroActions(lang)}
           </div>

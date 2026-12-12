@@ -15,7 +15,10 @@ test('a plain HTTP reader can discover the demo, evidence and complete MCP guide
   };
   const html = await get('/', /text\/html/);
   const main = html.match(/<main\b[^>]*>([\s\S]+?)<\/main>/)?.[1];
-  assert.match(main, /<h1>ScriptKitty Live<\/h1>/);
+  // The h1 carries the value proposition (SEO); the brand stays visible right above it.
+  assert.match(main, /<h1\b[^>]*>Encontre as falhas de segurança do seu app antes de um invasor\.<\/h1>/);
+  assert.match(main, /ScriptKitty Live/);
+  assert.equal(main.match(/<h1\b/g)?.length, 1);
   assert.match(main, /href="\/index\.md"/);
   assert.match(main, /href="\/llms\.txt"/);
   assert.match(main, /3\/3/);

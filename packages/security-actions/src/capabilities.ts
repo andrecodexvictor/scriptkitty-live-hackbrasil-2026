@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod';
+import { incidentTools } from './incident-tools.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -28,6 +29,7 @@ import {
   verifyAnalysisMerkleBundle,
 } from '../../evidence/dist/index.js';
 import {
+  type DefenseMemory,
   CompanyBrainStore,
   CompanyContextError,
   TenantIsolationError,
@@ -97,6 +99,8 @@ export interface CreateSecurityActionEngineOptions {
   name?: string;
   version?: string;
   store?: CompanyBrainStore;
+  defenseMemory?: DefenseMemory;
+  publicDemo?: boolean;
   dbPath?: string;
   fixturesDir?: string;
   workspaceRoot?: string;
@@ -1468,20 +1472,18 @@ export function createSecurityActionRuntime(
     }),
   ];
 
+  // Register only the capabilities used by the selected transport.
+  const policyTools = [analyzeCapability, getCapability, evidenceGetCapability, remediationSpecCapability];
+  const labTools = [analyzeCapability, getCapability, judgeEvaluateCapability, remediationSpecCapability,
+    statusCapability, auditStartCapability, auditGetCapability, evidenceGetCapability];
+  const catalog = options.defenseMemory
+    ? [...policyTools, ...incidentTools(options.defenseMemory)]
+    : options.publicDemo ? labTools : [...labTools, ...kaliLabCapabilities];
+
   const engine = createEngine({
     name: engineName,
     version: engineVersion,
-    capabilities: [
-      analyzeCapability,
-      getCapability,
-      judgeEvaluateCapability,
-      remediationSpecCapability,
-      statusCapability,
-      auditStartCapability,
-      auditGetCapability,
-      evidenceGetCapability,
-      ...kaliLabCapabilities,
-    ],
+    capabilities: catalog,
     defaultTimeoutMs: options.defaultTimeoutMs,
     defaultMaxCostUnits: options.defaultMaxCostUnits,
     onAuditEvent: options.onAuditEvent,

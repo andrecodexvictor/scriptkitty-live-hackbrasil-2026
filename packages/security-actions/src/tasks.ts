@@ -66,16 +66,17 @@ export function severityOf(recommendation: string): FindingSeverity {
     : 'P2';
 }
 
-export function findingFingerprint(path: Pick<FindingPathLike, 'violatedPolicyId' | 'edges'>): string {
-  return fingerprintFinding([path.violatedPolicyId, ...path.edges.map((e) => e.edgeId)]);
+export function findingFingerprint(tenantId: string, path: Pick<FindingPathLike, 'violatedPolicyId' | 'edges'>): string {
+  if (!tenantId?.trim()) throw new Error('A tenant is required for task correlation');
+  return fingerprintFinding(['tenant-v1', tenantId, path.violatedPolicyId, ...path.edges.map((e) => e.edgeId)]);
 }
 
-/** One ticket per route: same policy and edges give the same fingerprint in every analysis. */
-export function ticketFromPath(path: FindingPathLike, analysis: AnalysisRefLike): FindingTicket {
+/** A route has a stable ticket within one authenticated tenant only. */
+export function ticketFromPath(tenantId: string, path: FindingPathLike, analysis: AnalysisRefLike): FindingTicket {
   const hops = [shortNode(path.startIdentity), ...path.edges.map((e) => shortNode(e.to))];
   const restricted = path.edges.find((e) => e.dataClassification === 'RESTRICTED') ?? path.edges[0];
   return {
-    fingerprint: findingFingerprint(path),
+    fingerprint: findingFingerprint(tenantId, path),
     severity: severityOf(path.riskRecommendation),
     title: hops.join(' → '),
     summary: path.nonTechnicalSummary,

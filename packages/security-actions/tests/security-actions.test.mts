@@ -14,6 +14,7 @@ import {
   defineCapability,
   SECURITY_CAPABILITY_IDS,
   SlidingWindowRateLimiter,
+  findingFingerprint,
   startMcpHttpServer,
   type AuthPrincipal,
 } from '../dist/index.js';
@@ -1635,6 +1636,17 @@ test('Anti-scan gate over MCP: plan and LAB verification for a closed list of in
     await mcpServer.close();
     runtime.close();
   }
+});
+
+test('Task fingerprints are stable per tenant and separated even for identical paths', () => {
+  const path = { violatedPolicyId: 'policy', edges: [
+    { edgeId: 'edge', to: 'node', sourceRef: 'fixture', dataClassification: 'RESTRICTED' },
+  ] };
+  const first = findingFingerprint('tenant-alpha', path);
+  assert.equal(findingFingerprint('tenant-alpha', path), first);
+  assert.notEqual(findingFingerprint('tenant-beta', path), first);
+  assert.match(first, /^[a-f0-9]{24}$/);
+  assert.throws(() => findingFingerprint('', path), /tenant/);
 });
 
 test('Tasks: findings become one Linear issue each with a Slack alert; a verified fix moves to review; tenants stay isolated', async () => {

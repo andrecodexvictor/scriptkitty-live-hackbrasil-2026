@@ -873,7 +873,7 @@ export function createSecurityActionRuntime(
           // A tracked finding whose fix is verified moves to review; a person closes it.
           const verifiedPath = before.paths.find((p) => p.pathId === input.pathId);
           if (status === 'VERIFIED_IN_LAB' && after.paths.length === 0 && verifiedPath) {
-            const ticket = ticketFromPath(verifiedPath, before);
+            const ticket = ticketFromPath(ctx.tenantId, verifiedPath, before);
             const record = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
             if (record) {
               const note = `Correção verificada em LAB pelo PatchCat: ${removedEdge} removida, rotas ${before.paths.length} → ${after.paths.length}, fluxos ${verification.preservedOperations}/${verification.operations}. Raiz Merkle ${bundle.merkleRoot}. Aguarda revisão humana.`;
@@ -1737,7 +1737,7 @@ export function createSecurityActionRuntime(
         const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
         const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
         for (const path of analysis.paths) {
-          const ticket = ticketFromPath(path, analysis);
+          const ticket = ticketFromPath(ctx.tenantId, path, analysis);
           const previous = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
           const linearResult = await tasks.linear.upsert(ticket, previous ? `Encontrado de novo na análise ${analysis.analysisId}.` : undefined);
           const linear = linearResult.state === 'SENT'

@@ -1,5 +1,8 @@
 # Hack Brasil — Propostas de Naming, Branding & Checklist de Submissão
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Projeto Base (Monorepo):** ScriptKitty 2.0 / PatchCat Live (`@script-kitty/*`)  
 **Idioma:** Português (PT-BR)  
 **Modo Operacional Declarado:** `LAB` estritamente isolado (`productionTested: false`, `mergeAllowed: false`, `deployAllowed: false`, `externalExecution: false`)  

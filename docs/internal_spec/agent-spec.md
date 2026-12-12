@@ -1,5 +1,8 @@
 # Script Kitty Agent Spec
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Mission
 The agent assists with security validation and remediation in authorized environments only.
 

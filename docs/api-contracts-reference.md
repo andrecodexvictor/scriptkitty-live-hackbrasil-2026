@@ -1,5 +1,8 @@
 # ScriptKitty 2.0 & ScriptKitty Live — API Contracts Reference
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Packages Documented:**
 - [`@script-kitty/contracts`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/packages/contracts/src/index.ts) (`security-finding`, `evidence`, `patch-proposal`, `gate-decision`, RFC 8785 custody & Merkle tree)
 - [`@script-kitty/chainbreak`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/packages/chainbreak/src/index.ts) (`chainbreak.graph.v1`, `security.analysis.v1`, `RemediationSpec`, `ExecutionScope`)

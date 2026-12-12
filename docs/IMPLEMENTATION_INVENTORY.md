@@ -1,5 +1,8 @@
 # ScriptKitty 2.0 (`PatchCat`) — Etapa 0 Implementation Inventory & External Provenance Matrix
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Inspection Date:** `2026-11-12`  
 **Repository Root:** `c:\Users\adm\Desktop\Prototipos\Script Kitty`  
 **Branch / HEAD:** `main` @ [`f1c334f8c4e58dbe433b45156a0d3491faa60588`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/.git/HEAD) (+ local ScriptKitty 2.0 / PatchCat Live working tree integration)  

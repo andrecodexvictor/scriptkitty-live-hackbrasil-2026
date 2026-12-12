@@ -1,5 +1,8 @@
 # Script Kitty Updates
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Update Model
 Script Kitty evolves in constrained phases so new capabilities do not weaken safety boundaries.
 

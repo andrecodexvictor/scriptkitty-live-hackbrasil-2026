@@ -1,5 +1,8 @@
 # Script Kitty PRD
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Overview
 
 Script Kitty is a proposed open-source, self-hosted platform for authorized security validation, remediation guidance, and regression testing across software systems of different sizes. The concept combines a playful cat mascot and brand voice with a serious operational model focused on vulnerability management, secure agent tooling, and auditable remediation workflows.[cite:28][cite:3][cite:17]

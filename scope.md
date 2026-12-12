@@ -1,5 +1,8 @@
 # Script Kitty Scope Specification
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](README.md) e no [estado da entrega](docs/ESTADO_DA_ENTREGA.md).
+
 ## Purpose
 Script Kitty is an open-source, self-hosted platform for authorized security validation, remediation guidance, and regression testing across software systems and AI-enabled applications.
 

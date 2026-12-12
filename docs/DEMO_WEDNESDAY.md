@@ -1,5 +1,8 @@
 # ScriptKitty Live (`PatchCat`) — Wednesday / HackBR Demo Runbook
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Mode:** `LAB` (`productionTested: false`, `mergeAllowed: false`, `deployAllowed: false`)  
 **Primary Executable Script:** [`scripts/demo-wednesday.mjs`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/scripts/demo-wednesday.mjs)  
 **Canonical Runtime:** [`packages/security-actions/src/capabilities.ts`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/packages/security-actions/src/capabilities.ts) (`createSecurityActionRuntime`)  

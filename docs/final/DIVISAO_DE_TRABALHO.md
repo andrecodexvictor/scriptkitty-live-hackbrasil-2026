@@ -167,4 +167,5 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
 | Claude (subagente) | Vitrine para leigos, planos, SEO, páginas, `/precos`, `/conectar`, Firecrawl | Em andamento em `final/seo-firecrawl` (Kimi parada) |
 | Claude | Merge com o PR #1 simulado e testado (branch local `scratch/integracao-pr1`): um conflito em `capabilities.ts`, resolvido com o catálogo do André mais o gate (demo pública) e as tarefas (modo completo) | Pronto para aplicar quando o #1 entrar |
 | Antigravity | Linear/Slack e OAuth no servidor público, CI, Coolify | Pode começar a partir de `feature/reconstrucao-pos-entrega` |
+| Claude | Branch `final/docs-e-deploy` (base PR #4 + e-mail): README, estado da entrega, proveniência, fronteiras de segurança, guia do Coolify (`SITE_ORIGIN`) e documentos da submissão marcados como históricos; preparação do deploy no Coolify | Feito localmente; deploy só com aprovação do Rafael |
 | Rafael | Revisar PRs, provedor de login, Linear, Slack e conta no Resend (domínio do remetente verificado), PDF do desafio | Pendente |

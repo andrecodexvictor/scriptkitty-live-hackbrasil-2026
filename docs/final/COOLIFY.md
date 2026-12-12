@@ -21,9 +21,10 @@ Ambas as rotas MCP aceitam POST e DELETE. O GET opcional de eventos retorna 405.
 3. **Ports Exposes:** `8080`.
 4. **Domains:** informe **`http://scriptkitty.live,http://www.scriptkitty.live`** (com `http://`).
    - O **Nginx Proxy Manager** termina o TLS na frente do Coolify. Configurar `https://` diretamente no Coolify causa loop infinito de redirecionamento.
-5. **Healthcheck:**
+5. **Build:** defina a variável de build `SITE_ORIGIN=https://scriptkitty.live` (marque como disponível no build). Ela gera as URLs canônicas e o `sitemap.xml` da vitrine.
+6. **Healthcheck:**
    - Method: `GET`, Scheme: `http`, Host: **`127.0.0.1`**, Port: `8080`, Path: `/healthz`.
-6. **Segurança do contêiner:** usuário não-root (`node`), `HOME=/tmp` (compatível com rootfs somente leitura + `tmpfs` em `/tmp`) e `HOST=::`.
+7. **Segurança do contêiner:** usuário não-root (`node`), `HOME=/tmp` (compatível com rootfs somente leitura + `tmpfs` em `/tmp`) e `HOST=::`.
 
 ---
 

@@ -1,5 +1,8 @@
 # ScriptKitty Live · Roteiro de apresentação
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 A [base animada de 1min50s](../vercel-app/public/demo/scriptkitty-runtime.mp4) foi exportada em 1280 × 720, 60 fps, com legendas em português. A captura mostra a web. As cenas de terminal e rede usam os resultados das execuções de CLI, MCP e defesa HTTP em laboratório.
 
 ## Corte e falas

@@ -1,5 +1,8 @@
 # Comparação entre especificação e checkout
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 A base Git observada é `99bd2e1`, com alterações locais. As suítes locais de contratos, ChainBreak, Evidence Ledger, quality gate, Company Brain, JEV e Runtime Guardian passaram 331 testes no total. O relatório integral em `evidence/gate-report.json` aponta para `f1c334f` e contém falhas. Consulte o [estado da entrega](../ESTADO_DA_ENTREGA.md) para as verificações da revisão local.
 
 ## Lacunas por fluxo

@@ -1,5 +1,8 @@
 # ScriptKitty 2.0: Architectural Specification & Data Flow
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Document Version:** 2.0.0-PROD  
 **Status:** Canonical Architectural Specification  
 **Classification:** Core System Architecture  

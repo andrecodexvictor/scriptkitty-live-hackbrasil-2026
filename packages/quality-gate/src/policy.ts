@@ -5,7 +5,7 @@
  */
 
 import { resolve, relative, isAbsolute, normalize } from 'node:path';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import {
   Severity,
   SeveritySchema,

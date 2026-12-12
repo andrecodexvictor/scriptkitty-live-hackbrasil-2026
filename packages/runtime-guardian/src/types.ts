@@ -4,7 +4,7 @@
  * for the AgentSec Runtime Guardian.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 
 // ============================================================================

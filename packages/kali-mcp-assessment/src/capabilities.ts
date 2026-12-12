@@ -4,7 +4,7 @@
  * `@script-kitty/security-actions` `CapabilityDefinition` / `SecurityActionEngine` tools.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import {
   ActionEngineError,
   createEngine,

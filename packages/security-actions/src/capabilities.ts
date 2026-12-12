@@ -15,7 +15,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { repositoryReview } from './repository-review.js';
 import { incidentTools } from './incident-tools.js';
 import {

@@ -5,7 +5,7 @@
  * blast radius assessments, and automated rollback plans.
  */
 
-import { z } from "zod";
+import { z } from "zod/v3";
 import { createHash } from "node:crypto";
 
 /**

@@ -5,7 +5,7 @@
  * and Merkle root audit verification.
  */
 
-import { z } from "zod";
+import { z } from "zod/v3";
 import {
   GateVerdict,
   GateVerdictSchema,

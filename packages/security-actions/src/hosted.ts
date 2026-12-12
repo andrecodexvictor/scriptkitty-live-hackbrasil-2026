@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import type { DefenseMemory } from '../../company-context/dist/index.js';
 import { createSecurityActionRuntime } from './capabilities.js';
 import { startMcpHttpServer } from './mcp-http.js';

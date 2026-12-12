@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 const identifier = z
   .string()

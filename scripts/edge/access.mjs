@@ -58,7 +58,10 @@ export function routeLimit() {
   });
 }
 
-export function accessControl(env = process.env) {
+// `machinePaths`: API routes whose clients cannot run the browser PoW worker (MCP, OAuth discovery).
+// They skip only the challenge; bans, traps, scoring and rate limits still apply.
+export function accessControl(env = process.env, { machinePaths = [] } = {}) {
+  const machine = new Set(machinePaths);
   const mode = env.CERBERUS_MODE ?? 'suspect';
   const rate = Number(env.PUBLIC_RATE_LIMIT ?? 180);
   if (
@@ -155,6 +158,7 @@ export function accessControl(env = process.env) {
       return mode === 'observe' ? next() : decoy(res);
     }
     if (/\b(sqlmap|nuclei|ffuf|nikto|masscan)\b/i.test(req.get('user-agent') ?? '')) state.add(3);
+    if (machine.has(req.path.replace(/(.)\/+$/, '$1'))) return next();
     const cookie = req.get('cookie')?.match(/(?:^|;\s*)__cerberus=([^;]+)/)?.[1];
     const required = levelFor(state.score);
     if (cookie && proofs.valid(cookie, 'pass', identity, required.level)) return next();

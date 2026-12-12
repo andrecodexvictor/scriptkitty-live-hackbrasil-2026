@@ -112,6 +112,7 @@ class JwksCache {
   private keys = new Map<string, KeyObject>();
   private fetchedAt?: number;
   private lastAttempt = -Infinity;
+  private refreshing?: Promise<void>;
 
   constructor(private readonly config: OAuthResourceConfig) {
     if (config.jwks) this.load(config.jwks);
@@ -136,26 +137,38 @@ class JwksCache {
   async get(kid: string, now: number): Promise<KeyObject | undefined> {
     const ttl = this.config.jwksCacheMs ?? 600_000;
     if (!this.config.jwksUrl) return this.keys.get(kid);
-    const stale = this.fetchedAt === undefined || now - this.fetchedAt >= ttl;
-    if (stale && now - this.lastAttempt < Math.min(ttl, 30_000)) return undefined;
-    if (stale || (!this.keys.has(kid) && now - this.lastAttempt > 30_000)) {
+    const fresh = () => this.fetchedAt !== undefined && now - this.fetchedAt < ttl;
+    // Renew at 80% of the TTL so cached keys keep answering while the provider is asked again.
+    const ageing = this.fetchedAt === undefined || now - this.fetchedAt >= ttl * 0.8;
+    // Pause between attempts so a failing provider is not hammered.
+    const cooled = now - this.lastAttempt >= Math.min(ttl / 5, 30_000);
+    if (!this.refreshing && cooled && (ageing || !this.keys.has(kid))) {
       this.lastAttempt = now;
-      try {
-        const response = await (this.config.fetchImpl ?? fetch)(this.config.jwksUrl, {
-          headers: { accept: 'application/json' },
-          redirect: 'error',
-          signal: AbortSignal.timeout(5_000),
-        });
-        if (response.ok) {
-          this.load((await response.json()) as { keys: JsonWebKey[] });
-          this.fetchedAt = now;
-        }
-      } catch {
-        // Missing provider data cannot renew the validity of cached keys.
-      }
+      this.refreshing = this.refresh(now).finally(() => {
+        this.refreshing = undefined;
+      });
     }
-    if (this.fetchedAt === undefined || now - this.fetchedAt >= ttl) return undefined;
+    // Every concurrent caller shares one fetch; it only waits when the cache cannot answer alone.
+    if (this.refreshing && (!fresh() || !this.keys.has(kid))) await this.refreshing;
+    // Keys past their TTL are refused even if the provider is down (fail closed).
+    if (!fresh()) return undefined;
     return this.keys.get(kid);
+  }
+
+  private async refresh(now: number): Promise<void> {
+    try {
+      const response = await (this.config.fetchImpl ?? fetch)(this.config.jwksUrl!, {
+        headers: { accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (response.ok) {
+        this.load((await response.json()) as { keys: JsonWebKey[] });
+        this.fetchedAt = now;
+      }
+    } catch {
+      // Missing provider data cannot renew the validity of cached keys.
+    }
   }
 }
 

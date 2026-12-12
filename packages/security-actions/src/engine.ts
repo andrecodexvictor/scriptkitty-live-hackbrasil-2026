@@ -7,6 +7,7 @@
 
 import * as crypto from 'node:crypto';
 import { z } from 'zod/v3';
+import { REMOTE_CLIENT_ROLE } from './plans.js';
 
 export type ActionEngineErrorCode =
   | 'CAPABILITY_NOT_FOUND'
@@ -420,7 +421,13 @@ export function createEngine(options: EngineOptions): SecurityActionEngine {
         );
       }
 
-      // Plan limits (remote access, monthly budget) when the runtime enforces subscriptions
+      // Plan limits (remote access, monthly budget) when the runtime enforces subscriptions.
+      // A remote principal on a runtime without plan enforcement is refused (absence is never passage).
+      if (!options.admit && principal.roles.includes(REMOTE_CLIENT_ROLE)) {
+        return emitError(
+          new ActionEngineError('FORBIDDEN', 'Remote access requires plan enforcement on this runtime', { correlationId })
+        );
+      }
       const admission = options.admit?.({ capabilityId: cap.id, costUnits, principal });
       if (admission && !admission.allowed) {
         return emitError(new ActionEngineError(admission.code, admission.reason, { correlationId }));

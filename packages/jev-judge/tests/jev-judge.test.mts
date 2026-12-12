@@ -475,3 +475,11 @@ test('TypeSafeClient redacts secrets from upstream non-OK HTTP error bodies befo
     }
   );
 });
+
+test('a private key cut off before its END line is still redacted from the AI digest', () => {
+  const truncated = 'log tail -----BEGIN RSA PRIVATE KEY-----\nsecretbytes';
+  assert.equal(containsSensitiveMaterial(truncated), true);
+  const complete = '-----BEGIN PRIVATE KEY-----\nsecretbytes\n-----END PRIVATE KEY----- after';
+  assert.equal(containsSensitiveMaterial(complete), true);
+  assert.equal(containsSensitiveMaterial('no keys here'), false);
+});

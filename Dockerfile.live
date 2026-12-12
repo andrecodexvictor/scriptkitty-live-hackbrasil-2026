@@ -19,10 +19,17 @@ RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
+# HOST=:: is the public edge proxy only, so the container's ingress (Traefik) can reach it; the MCP
+# engines it bridges to stay bound to 127.0.0.1 (AGENTS.md section 2.5). Do not publish this
+# container port on the host: only the ingress proxy should reach it.
+# CERBERUS_TRUSTED_PROXIES: in Coolify the direct peer is the ingress on the private Docker network.
+# Without it every visitor collapses into one "unattributed" key that shares rate limits and bans.
+# Override with the exact ingress network if the container is reachable from other private hosts.
 ENV NODE_ENV=production \
     HOME=/tmp \
     HOST=:: \
     PORT=8080 \
+    CERBERUS_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7 \
     CERBERUS_MODE=observe \
     HARNESS2_EXPERIMENTS_ENABLED=false \
     KALI_MCP_SANDBOX_ENABLED=false \

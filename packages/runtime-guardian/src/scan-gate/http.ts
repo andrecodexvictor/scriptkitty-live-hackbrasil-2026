@@ -67,8 +67,8 @@ function readBody(request: IncomingMessage, limit: number): Promise<string> {
     request.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > limit) {
+        // Keep nothing more; the caller answers 400 and closes the connection.
         reject(new Error('body too large'));
-        // Drain the remaining input without retaining it so HTTP 400 can be sent.
         return;
       }
       chunks.push(chunk);
@@ -83,8 +83,14 @@ export function protectWithScanGate(options: ScanGateHttpOptions): (request: Inc
     typeof options.secureCookie === 'function' ? options.secureCookie(request) : Boolean(options.secureCookie);
   const passCookie = (request: IncomingMessage, token: string, maxAgeSeconds: number) =>
     `${GATE_PASS_COOKIE}=${token}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${secure(request) ? '; Secure' : ''}`;
+  // Spent tokens and restrictions only shrink on prune(); run it at most once a minute, no timer to leak.
+  let pruneAt = 0;
 
   return async (request, response) => {
+    if (Date.now() >= pruneAt) {
+      pruneAt = Date.now() + 60_000;
+      options.gate.prune();
+    }
     const url = new URL(request.url ?? '/', 'http://gate.local');
     const path = url.pathname;
     const subject = options.resolveSubject(request);
@@ -105,7 +111,9 @@ export function protectWithScanGate(options: ScanGateHttpOptions): (request: Inc
       try {
         body = JSON.parse(await readBody(request, 2048));
       } catch {
-        return sendJson(response, 400, { error: 'body' });
+        // Answer 400, then drop the connection so an oversized or trickled body cannot hold the socket.
+        response.once('finish', () => request.destroy());
+        return sendJson(response, 400, { error: 'body' }, { Connection: 'close' });
       }
       if (!body || typeof body !== 'object' || Array.isArray(body) ||
           !('challenge' in body) || !('counter' in body)) {

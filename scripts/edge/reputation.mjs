@@ -14,7 +14,8 @@ export class Reputation {
   clients = new Map();
   networks = new Map();
   stats = { bans: 0, traps: 0, solved: 0, refused: 0, wouldChallenge: 0, challenges: 0 };
-  constructor(limit, ban, clock = Date.now) {
+  constructor(limit, ban, clock = Date.now, capacity = 8192) {
+    this.capacity = capacity;
     this.clock = clock;
     this.limit = limit;
     this.ban = ban;
@@ -26,9 +27,24 @@ export class Reputation {
         if (now - row.at > 3600000 && now > row.until && now > row.historyUntil) table.delete(id);
     }
   }
+  // At capacity, evict the least recently seen row that is not banned, so attackers rotating
+  // addresses cannot push new visitors into one shared row. ponytail: O(capacity) scan, only when full.
+  evict(map, now) {
+    let victim;
+    let oldest = Infinity;
+    for (const [id, row] of map) {
+      if (id !== 'overflow' && row.until <= now && row.at < oldest) {
+        oldest = row.at;
+        victim = id;
+      }
+    }
+    if (victim === undefined) return false;
+    map.delete(victim);
+    return true;
+  }
   bucket(map, id) {
     const now = this.clock();
-    const key = map.has(id) || map.size < 8192 ? id : 'overflow';
+    const key = map.has(id) || map.size < this.capacity || this.evict(map, now) ? id : 'overflow';
     let row = map.get(key);
     if (!row) {
       row = {
@@ -61,7 +77,9 @@ export class Reputation {
       if (client.allowed || local.until > this.clock()) return;
       local.score += points;
       group.score = Math.min(24.9, group.score + points * 0.1);
-      if (this.ban && local.score >= 60) {
+      // The shared overflow row is challenged by its score but never banned: a ban would hit every
+      // visitor that lands in it.
+      if (this.ban && local.score >= 60 && local !== this.clients.get('overflow')) {
         if (local.historyUntil <= now) local.strikes = 0;
         local.until = now + bans[Math.min(2, local.strikes++)];
         local.historyUntil = local.until + 7 * 86400000;
@@ -70,7 +88,7 @@ export class Reputation {
       }
     };
     const finish = (status, path) => {
-      const points = { 400: 0.5, 404: 1, 405: 1, 429: 1, 413: 2 }[status];
+      const points = { 400: 0.5, 401: 0.5, 404: 1, 405: 1, 429: 1, 413: 2 }[status];
       if (points) add(points);
       if (client.allowed) return;
       for (const [k, v] of local.paths) if (now - v.time >= minute) local.paths.delete(k);

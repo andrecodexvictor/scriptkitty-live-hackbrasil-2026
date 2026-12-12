@@ -21,7 +21,7 @@ import {
   GATE_RESERVED_PREFIX,
   isScannerAgent,
   isTrapPath,
-  matchesPrefix,
+  matchesRoute,
   normalizePath,
   statusPoints,
 } from './signals.js';
@@ -147,15 +147,17 @@ export class ScanGate {
   inspect(request: GateRequest): GateDecision {
     const path = normalizePath(request.path);
     if (path.startsWith(GATE_RESERVED_PREFIX)) return this.result('PASS', 'GATE_ENDPOINT', 0);
-    if (matchesPrefix(path, this.exemptPaths)) return this.result('PASS', 'EXEMPT', 0);
-    if (matchesPrefix(path, this.robotPaths)) return this.result('PASS', 'ROBOT', 0);
+    const trap = isTrapPath(path, this.trapPaths, this.trapSuffixes);
+    // A trap under an exempt route ("/health/.env") is still a trap.
+    if (!trap && matchesRoute(path, this.exemptPaths)) return this.result('PASS', 'EXEMPT', 0);
+    if (!trap && matchesRoute(path, this.robotPaths)) return this.result('PASS', 'ROBOT', 0);
 
     const keys = subjectKeys(this.key, request.subject);
     if (inCidrList(this.allowlist, keys.address)) return this.result('PASS', 'ALLOWLISTED', 0);
-    if (!this.scores.hasRoomFor(keys.scoreKey)) return { ...this.result('PASS', 'AT_CAPACITY', 0), atCapacity: true };
+    if (!this.scores.hasRoomFor(keys.scoreKey)) return { ...this.atCapacity(request, keys, trap), atCapacity: true };
 
     if (isScannerAgent(request.userAgent)) this.scores.add(keys.scoreKey, GATE_POINTS.scannerAgent);
-    if (isTrapPath(path, this.trapPaths, this.trapSuffixes)) {
+    if (trap) {
       // A decoy is always scored; a subject at the ceiling or already restricted gets 429 instead.
       this.counters.traps += 1;
       const score = this.scores.add(keys.scoreKey, GATE_POINTS.trap);
@@ -190,7 +192,8 @@ export class ScanGate {
   /** Scores what the response revealed: 404/405/400 and enumeration bursts. */
   record(subject: GateSubject, path: string, status: number): number {
     const normalized = normalizePath(path);
-    if (matchesPrefix(normalized, this.exemptPaths) || matchesPrefix(normalized, this.robotPaths)) return 0;
+    if (!isTrapPath(normalized, this.trapPaths, this.trapSuffixes) &&
+      (matchesRoute(normalized, this.exemptPaths) || matchesRoute(normalized, this.robotPaths))) return 0;
     const keys = subjectKeys(this.key, subject);
     if (inCidrList(this.allowlist, keys.address) || !this.scores.hasRoomFor(keys.scoreKey)) return 0;
     let score = this.scores.add(keys.scoreKey, statusPoints(status));
@@ -241,6 +244,24 @@ export class ScanGate {
     this.scores.prune();
     for (const [id, expiresAt] of this.spent) if (expiresAt < now) this.spent.delete(id);
     for (const [key, until] of this.restricted) if (until <= now) this.restricted.delete(key);
+  }
+
+  /**
+   * The score table is full, so this subject cannot be scored: fail closed. Traps still get the decoy,
+   * a valid level-1 pass still passes, and everyone else is challenged at level 1 (never a silent PASS).
+   */
+  private atCapacity(request: GateRequest, keys: SubjectKeys, trap: boolean): GateDecision {
+    if (trap) {
+      this.counters.traps += 1;
+      return this.result('DECOY', 'AT_CAPACITY', 0);
+    }
+    if (this.readPass(request, keys, 1).ok) return this.result('PASS', 'AT_CAPACITY', 0);
+    if (this.mode === 'OBSERVE') {
+      this.counters.wouldChallenge += 1;
+      return this.result('CHALLENGE', 'AT_CAPACITY', 0);
+    }
+    this.counters.challenges += 1;
+    return { ...this.result('CHALLENGE', 'AT_CAPACITY', 0), level: 1, challenge: this.issueChallenge(keys, 1) };
   }
 
   private result(recommendedAction: GateAction, reason: GateReason, score: number): GateDecision {

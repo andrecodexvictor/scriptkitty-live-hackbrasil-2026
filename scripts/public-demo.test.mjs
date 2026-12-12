@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startPublicDemo } from './serve-public-demo.mjs';
+import { SessionQuota, startPublicDemo, TokenRateLimiter } from './serve-public-demo.mjs';
 
 async function lab(t) {
   const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe' });
@@ -62,6 +62,48 @@ test('browser sees only the public LAB catalog and no server secrets', async (t)
   assert.equal((await rpc('tools/call', { name: 'runtime.release' })).status, 403);
   assert.equal((await rpc('tools/list', {}, { Origin: 'https://other.invalid' })).status, 403);
   assert.equal((await rpc('tools/list', { data: 'x'.repeat(65536) })).status, 413);
+});
+
+test('MCP sessions are capped per client and per network; a client at its cap reuses its oldest slot', () => {
+  const quota = new SessionQuota({ perClient: 2, perNetwork: 3, ttlMs: 1000 });
+  const a = { key: 'a', network: 'n1' };
+  const b = { key: 'b', network: 'n1' };
+  quota.add('s1', a, 0);
+  quota.add('s2', a, 10);
+  assert.deepEqual(quota.admit(a, 20), { ok: true, evict: 's1' });
+  assert.deepEqual(quota.admit(b, 20), { ok: true });
+  quota.add('s3', b, 20);
+  // The network holds 3 sessions: a newcomer from it is refused, another network is not.
+  assert.deepEqual(quota.admit({ key: 'c', network: 'n1' }, 30), { ok: false });
+  assert.deepEqual(quota.admit({ key: 'c', network: 'n2' }, 30), { ok: true });
+  // Idle sessions expire with the engine TTL and free their slots.
+  assert.deepEqual(quota.admit({ key: 'c', network: 'n1' }, 1100), { ok: true });
+});
+
+test('random bearer strings cannot fill the token limiter and lock real tokens out', () => {
+  const limiter = new TokenRateLimiter({ maxRequests: 2, maxBuckets: 3 });
+  assert.equal(limiter.check('real', 0).allowed, true);
+  for (let i = 0; i < 10; i += 1) limiter.check('random-' + i, 0);
+  assert.equal(limiter.buckets.size, 3);
+  assert.equal(limiter.check('new-real-token', 0).allowed, true);
+});
+
+test('in "all" mode the browser is challenged but MCP and OAuth discovery stay reachable for API clients', async (t) => {
+  const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'all' });
+  t.after(demo.close);
+  const url = 'http://127.0.0.1:' + demo.port;
+  assert.equal((await fetch(url + '/', { headers: { Accept: 'text/html' } })).status, 403);
+  const list = await fetch(url + '/mcp', {
+    method: 'POST',
+    headers: { Origin: url, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  });
+  assert.equal(list.status, 200);
+  await list.body?.cancel();
+  assert.equal((await fetch(url + '/.well-known/oauth-protected-resource')).status, 503);
+  const decoy = await fetch(url + '/.env'); // still a trap: slow decoy, not the app
+  assert.equal(decoy.headers.get('content-type'), 'text/plain; charset=utf-8');
+  await decoy.body?.cancel();
 });
 
 test('OAuth discovery requires the authenticator and an eligible tenant, preserving the exact issuer', async (t) => {

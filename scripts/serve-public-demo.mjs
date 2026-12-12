@@ -12,14 +12,6 @@ import { accessControl } from './edge/access.mjs';
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
 
 const limit = 65536;
-const DEFAULT_NPM_PROXY_CIDRS = ['198.51.100.1/32'];
-const EXTRA_ROBOT_PATHS = [
-  '/index.md',
-  '/.well-known/oauth-protected-resource',
-  '/.well-known/oauth-protected-resource/mcp',
-  '/.well-known/oauth-authorization-server',
-];
-
 const config = {
   publicDemo: true,
   mode: 'LAB',
@@ -30,29 +22,6 @@ const config = {
   deployAllowed: false,
   mergeAllowed: false,
 };
-
-function parseCidrListEnv(raw, fallback = []) {
-  if (!raw || !String(raw).trim()) return [...fallback];
-  return String(raw)
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-}
-
-function parseScanGateMode(raw) {
-  const value = String(raw ?? 'OBSERVE').trim().toUpperCase();
-  if (value === 'OBSERVE' || value === 'SUSPECT' || value === 'ALL') return value;
-  throw new Error(`Invalid SCAN_GATE_MODE '${raw}': expected OBSERVE, SUSPECT, or ALL`);
-}
-
-function resolveGateKey(rawHex) {
-  const trimmed = String(rawHex ?? '').trim();
-  if (!trimmed) return randomBytes(32);
-  if (!/^[0-9a-fA-F]{64,}$/.test(trimmed) || trimmed.length % 2 !== 0) {
-    throw new Error('SCAN_GATE_KEY_HEX must be at least 32 bytes (64+ even hex chars)');
-  }
-  return Buffer.from(trimmed, 'hex');
-}
 
 function parseOptionalHttpsUrl(raw, label, { allowLoopbackHttp = false } = {}) {
   const trimmed = String(raw ?? '').trim();
@@ -67,60 +36,44 @@ function parseOptionalHttpsUrl(raw, label, { allowLoopbackHttp = false } = {}) {
   if (parsed.protocol !== 'https:' && !(allowLoopbackHttp && parsed.protocol === 'http:' && loopback)) {
     throw new Error(`${label} must use https:// (got ${parsed.protocol})`);
   }
-  return parsed.toString().replace(/\/+$/, '');
+  if (parsed.username || parsed.password || parsed.hash || parsed.search)
+    throw new Error('Invalid OAuth URL for ' + label);
+  return trimmed;
 }
 
-/**
- * Builds RFC 9728 (`oauth-protected-resource`) and RFC 8414 (`oauth-authorization-server`)
- * metadata from env vars. Returns `null` (fail-closed NOT_CONFIGURED) when `OAUTH_ISSUER` is unset.
- */
 export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp = false } = {}) {
-  const issuer = parseOptionalHttpsUrl(env.OAUTH_ISSUER, 'OAUTH_ISSUER', { allowLoopbackHttp });
-  if (!issuer) return null;
-
-  const publicBaseUrl =
-    parseOptionalHttpsUrl(env.PUBLIC_BASE_URL ?? env.SITE_ORIGIN, 'PUBLIC_BASE_URL', {
-      allowLoopbackHttp,
-    }) ?? 'https://scriptkitty.live';
-  const resource =
-    parseOptionalHttpsUrl(env.OAUTH_AUDIENCE, 'OAUTH_AUDIENCE', { allowLoopbackHttp }) ??
-    `${publicBaseUrl}/mcp`;
-  const jwksUri =
-    parseOptionalHttpsUrl(env.OAUTH_JWKS_URL ?? env.OAUTH_JWKS_URI, 'OAUTH_JWKS_URL', {
-      allowLoopbackHttp,
-    }) ?? `${issuer}/.well-known/jwks.json`;
+  const auth = securityActions.oauthConfigFromEnv(env);
+  if (!auth || !env.OAUTH_TENANT_PLANS?.trim()) return null;
+  const assignments = JSON.parse(env.OAUTH_TENANT_PLANS);
+  if (!assignments || Array.isArray(assignments) || typeof assignments !== 'object' ||
+      Object.keys(assignments).some(id => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id) || id === 'payments-lab') ||
+      Object.values(assignments).some(plan => typeof plan !== 'string'))
+    throw new Error('Invalid OAUTH_TENANT_PLANS');
+  const plans = new securityActions.PlanLedger({ assignments });
+  if (!Object.keys(assignments).some(id => plans.planFor(id).remoteMcp)) return null;
+  const issuer = parseOptionalHttpsUrl(auth.issuer, 'OAUTH_ISSUER', { allowLoopbackHttp });
+  const base = issuer.replace(/\/+$/, '');
+  const resource = parseOptionalHttpsUrl(auth.audience, 'OAUTH_AUDIENCE', { allowLoopbackHttp });
+  const jwksUri = parseOptionalHttpsUrl(auth.jwksUrl, 'OAUTH_JWKS_URL');
+  const publicBaseUrl = parseOptionalHttpsUrl(env.PUBLIC_BASE_URL ?? env.SITE_ORIGIN,
+    'PUBLIC_BASE_URL', { allowLoopbackHttp }) ?? new URL(resource).origin;
   const authorizationEndpoint =
     parseOptionalHttpsUrl(env.OAUTH_AUTHORIZATION_ENDPOINT, 'OAUTH_AUTHORIZATION_ENDPOINT', {
       allowLoopbackHttp,
-    }) ?? `${issuer}/authorize`;
+    }) ?? `${base}/authorize`;
   const tokenEndpoint =
     parseOptionalHttpsUrl(env.OAUTH_TOKEN_ENDPOINT, 'OAUTH_TOKEN_ENDPOINT', {
       allowLoopbackHttp,
-    }) ?? `${issuer}/oauth/token`;
+    }) ?? `${base}/oauth/token`;
   const registrationEndpoint = parseOptionalHttpsUrl(
     env.OAUTH_REGISTRATION_ENDPOINT,
     'OAUTH_REGISTRATION_ENDPOINT',
     { allowLoopbackHttp }
   );
 
-  const scopesSupported = [
-    'security:status',
-    'security:analyze',
-    'security:read',
-    'security:judge',
-    'security:remediate',
-  ];
-
+  const scopesSupported = securityActions.OAUTH_SUPPORTED_SCOPES;
   return {
-    issuer,
-    resource,
-    publicBaseUrl,
-    protectedResource: {
-      resource,
-      authorization_servers: [issuer],
-      bearer_methods_supported: ['header'],
-      scopes_supported: scopesSupported,
-    },
+    auth, plans, issuer, resource, publicBaseUrl: publicBaseUrl.replace(/\/+$/, ''),
     authorizationServer: {
       issuer,
       authorization_endpoint: authorizationEndpoint,
@@ -133,36 +86,6 @@ export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp 
       scopes_supported: scopesSupported,
       ...(registrationEndpoint ? { registration_endpoint: registrationEndpoint } : {}),
     },
-  };
-}
-
-/**
- * Resolves the scan-gate subject from an HTTP request.
- * - Nginx Proxy Manager (`198.51.100.1` by default) always resolves to `{ kind: 'unattributed' }`.
- * - Team proxies in `TRUSTED_PROXY_CIDRS` may supply `CF-Connecting-IP`.
- * - Any other peer uses its socket address and ignores `CF-Connecting-IP`.
- */
-export function createSubjectResolver(
-  scanGateMod,
-  { trustedProxyCidrs = [], unattributedProxyCidrs = DEFAULT_NPM_PROXY_CIDRS } = {}
-) {
-  const { buildCidrList, inCidrList, parseAddress } = scanGateMod;
-  const trustedList = trustedProxyCidrs.length ? buildCidrList(trustedProxyCidrs) : undefined;
-  const unattributedList = unattributedProxyCidrs.length
-    ? buildCidrList(unattributedProxyCidrs)
-    : undefined;
-
-  return function resolveSubject(req) {
-    const peer = parseAddress(String(req.socket?.remoteAddress ?? ''));
-    if (!peer) return { kind: 'unattributed' };
-    if (inCidrList(unattributedList, peer)) return { kind: 'unattributed' };
-    if (inCidrList(trustedList, peer)) {
-      const raw = req.headers?.['cf-connecting-ip'];
-      const first = Array.isArray(raw) ? raw[0] : raw;
-      const cfIp = typeof first === 'string' ? parseAddress(first) : undefined;
-      return cfIp ? { kind: 'network', address: cfIp } : { kind: 'unattributed' };
-    }
-    return { kind: 'network', address: peer };
   };
 }
 
@@ -202,14 +125,6 @@ class TokenRateLimiter {
     for (const [id, entry] of this.buckets) {
       if (entry.resetAt <= now) this.buckets.delete(id);
     }
-  }
-}
-
-async function loadScanGateModule() {
-  try {
-    return await import('@script-kitty/runtime-guardian/scan-gate');
-  } catch {
-    return null;
   }
 }
 
@@ -348,92 +263,10 @@ export async function startPublicDemo(env = process.env) {
   const oauthConfig = buildOAuthMetadataConfig(env, {
     allowLoopbackHttp: env.OAUTH_ALLOW_LOOPBACK_HTTP === 'true',
   });
-  const gateKey = resolveGateKey(env.SCAN_GATE_KEY_HEX);
-  const tokenLimiter = new TokenRateLimiter({
-    maxRequests: Number(env.MCP_TOKEN_RATE_LIMIT ?? 60) || 60,
-    windowMs: 60_000,
-    key: gateKey,
-  });
-
-  const scanGateMod = await loadScanGateModule();
-  let gatePruneTimer;
-  if (scanGateMod) {
-    const trustedProxyCidrs = parseCidrListEnv(env.TRUSTED_PROXY_CIDRS);
-    const unattributedProxyCidrs = parseCidrListEnv(env.NPM_PROXY_CIDRS, DEFAULT_NPM_PROXY_CIDRS);
-    const resolveSubject = createSubjectResolver(scanGateMod, {
-      trustedProxyCidrs,
-      unattributedProxyCidrs,
-    });
-    const trustedList = trustedProxyCidrs.length
-      ? scanGateMod.buildCidrList(trustedProxyCidrs)
-      : undefined;
-    const npmList = unattributedProxyCidrs.length
-      ? scanGateMod.buildCidrList(unattributedProxyCidrs)
-      : undefined;
-
-    const gate = new scanGateMod.ScanGate({
-      key: gateKey,
-      mode: parseScanGateMode(env.SCAN_GATE_MODE ?? env.CERBERUS_MODE ?? 'OBSERVE'),
-      exemptPaths: ['/healthz'],
-      robotPaths: [...scanGateMod.DEFAULT_ROBOT_PATHS, ...EXTRA_ROBOT_PATHS],
-    });
-
-    const isSecureCookie = (req) => {
-      if (env.PUBLIC_HTTPS === 'true') return true;
-      const peer = scanGateMod.parseAddress(String(req.socket?.remoteAddress ?? ''));
-      if (!peer) return false;
-      if (!scanGateMod.inCidrList(trustedList, peer) && !scanGateMod.inCidrList(npmList, peer)) {
-        return false;
-      }
-      return String(req.headers['x-forwarded-proto'] ?? '').toLowerCase() === 'https';
-    };
-
-    const guarded = scanGateMod.protectWithScanGate({
-      gate,
-      resolveSubject,
-      secureCookie: isSecureCookie,
-      exposeStats: false,
-      handleApplication: (_req, res) => {
-        res.locals.__gateNext?.();
-      },
-    });
-
-    app.use((req, res, next) => {
-      res.locals.score = () => {};
-      // `/mcp` and `/agent/mcp` enter the gate as machine routes: exempt from PoW challenges, still scored.
-      if (req.path === '/mcp' || req.path === config.agentUrl) {
-        const subject = resolveSubject(req);
-        const decision = gate.inspect({
-          subject,
-          method: req.method,
-          path: req.path,
-          userAgent: req.get('user-agent'),
-        });
-        if (decision.action === 'RESTRICT') {
-          return res
-            .set('Retry-After', String(decision.retryAfterSeconds ?? 60))
-            .set('Cache-Control', 'no-store')
-            .status(429)
-            .json({ error: 'restricted' });
-        }
-        res.once('finish', () => gate.record(subject, req.path, res.statusCode));
-        return next();
-      }
-
-      res.locals.__gateNext = next;
-      void guarded(req, res).catch(next);
-    });
-
-    gatePruneTimer = setInterval(() => {
-      gate.prune();
-      tokenLimiter.prune();
-    }, 60_000);
-    gatePruneTimer.unref();
-  } else {
-    app.use(accessControl({ ...env, CERBERUS_MODE: env.CERBERUS_MODE ?? 'observe' }));
-    gatePruneTimer = setInterval(() => tokenLimiter.prune(), 60_000);
-    gatePruneTimer.unref();
-  }
+  const maxRequests = Number(env.MCP_TOKEN_RATE_LIMIT ?? 60);
+  if (!Number.isSafeInteger(maxRequests) || maxRequests < 1) throw new Error('Invalid MCP_TOKEN_RATE_LIMIT');
+  const tokenLimiter = new TokenRateLimiter({ maxRequests });
+  app.use(accessControl(env));
 
   // RFC 9728 & RFC 8414 OAuth discovery for Remote MCP (Frente 7)
   const serveOAuthMeta = (kind) => (req, res) => {
@@ -441,18 +274,12 @@ export async function startPublicDemo(env = process.env) {
       return res.set('Cache-Control', 'no-store').status(503).json({
         status: 'NOT_CONFIGURED',
         error: 'oauth_not_configured',
-        message: 'Remote MCP OAuth provider is not configured (set OAUTH_ISSUER).',
+        message: 'Remote MCP OAuth provider is not configured.',
       });
     }
-    const payload =
-      kind === 'protected'
-        ? typeof securityActions.protectedResourceMetadata === 'function'
-          ? securityActions.protectedResourceMetadata({
-              resource: oauthConfig.resource,
-              issuer: oauthConfig.issuer,
-            })
-          : oauthConfig.protectedResource
-        : oauthConfig.authorizationServer;
+    const payload = kind === 'protected'
+      ? securityActions.protectedResourceMetadata(oauthConfig)
+      : oauthConfig.authorizationServer;
     return res.set('Cache-Control', 'public, max-age=300').json(payload);
   };
   app.get('/.well-known/oauth-protected-resource', serveOAuthMeta('protected'));
@@ -462,24 +289,17 @@ export async function startPublicDemo(env = process.env) {
   app.get('/api/demo-config', (req, res) => res.json(config));
 
   const token = randomBytes(32).toString('hex');
-  const plans =
-    typeof securityActions.PlanLedger === 'function' ? new securityActions.PlanLedger() : undefined;
-  const runtimeOptions = {
+  const plans = oauthConfig?.plans;
+  const runtime = createSecurityActionRuntime({
     publicDemo: true,
     jevProvider: new MockTypeSafeJevProvider(),
     dbPath: ':memory:',
-  };
-  if (typeof securityActions.integrationsFromEnv === 'function') {
-    runtimeOptions.integrations = securityActions.integrationsFromEnv(env);
-  }
-  if (plans) {
-    runtimeOptions.plans = plans;
-  }
-  const runtime = createSecurityActionRuntime(runtimeOptions);
+    plans,
+  });
 
   let mcp, agents, server;
   const close = async () => {
-    if (gatePruneTimer) clearInterval(gatePruneTimer);
+
     if (server?.listening) {
       const stopped = once(server, 'close');
       server.close();
@@ -510,26 +330,15 @@ export async function startPublicDemo(env = process.env) {
       rateLimit: { maxRequests: 6000, windowMs: 60000 },
       tokens: staticTokens,
     };
-    const engineOAuthCfg =
-      typeof securityActions.oauthConfigFromEnv === 'function'
-        ? securityActions.oauthConfigFromEnv(env)
-        : undefined;
     const mcpOptions = { ...options, port: Number(env.MCP_PORT ?? 3847) };
-    if (
-      engineOAuthCfg &&
-      typeof securityActions.createOAuthAuthenticator === 'function' &&
-      typeof securityActions.combineAuthenticators === 'function'
-    ) {
+    if (oauthConfig) {
       delete mcpOptions.tokens;
       mcpOptions.authenticateToken = securityActions.combineAuthenticators(
-        staticTokens,
-        securityActions.createOAuthAuthenticator(engineOAuthCfg, { plans })
+        staticTokens, securityActions.createOAuthAuthenticator(oauthConfig.auth, { plans })
       );
-      if (oauthConfig && typeof securityActions.oauthChallengeHeader === 'function') {
-        mcpOptions.wwwAuthenticate = securityActions.oauthChallengeHeader(
-          `${oauthConfig.publicBaseUrl}/.well-known/oauth-protected-resource`
-        );
-      }
+      mcpOptions.wwwAuthenticate = securityActions.oauthChallengeHeader(
+        oauthConfig.publicBaseUrl + '/.well-known/oauth-protected-resource'
+      );
     }
     const consoleCatalog = agentCatalog(runtime.engine, { portable: false });
     mcp = await startMcpHttpServer(consoleCatalog, mcpOptions);

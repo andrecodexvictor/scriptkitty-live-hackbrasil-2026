@@ -63,3 +63,36 @@ test('browser sees only the public LAB catalog and no server secrets', async (t)
   assert.equal((await rpc('tools/list', {}, { Origin: 'https://other.invalid' })).status, 403);
   assert.equal((await rpc('tools/list', { data: 'x'.repeat(65536) })).status, 413);
 });
+
+test('OAuth discovery requires the authenticator and an eligible tenant, preserving the exact issuer', async (t) => {
+  const issuer = 'https://login.example.test/team/';
+  const config = {
+    OAUTH_ISSUER: issuer,
+    OAUTH_AUDIENCE: 'https://demo.example.test/mcp',
+    OAUTH_JWKS_URL: 'https://login.example.test/jwks',
+    OAUTH_TENANT_PLANS: JSON.stringify({ acme: 'team' }),
+  };
+  for (const override of [{ OAUTH_JWKS_URL: '' }, { OAUTH_TENANT_PLANS: '{"acme":"community"}' }, {}]) {
+    const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0, ...config, ...override });
+    t.after(demo.close);
+    const url = 'http://127.0.0.1:' + demo.port;
+    const response = await fetch(url + '/.well-known/oauth-protected-resource');
+    if (Object.keys(override).length) {
+      assert.equal(response.status, 503);
+      continue;
+    }
+    assert.equal(response.status, 200);
+    const metadata = await response.json();
+    assert.deepEqual(metadata.authorization_servers, [issuer]);
+    assert.equal(metadata.resource, config.OAUTH_AUDIENCE);
+    const auth = await (await fetch(url + '/.well-known/oauth-authorization-server')).json();
+    assert.equal(auth.issuer, issuer);
+    assert.equal(auth.jwks_uri, config.OAUTH_JWKS_URL);
+    const denied = await fetch(url + '/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer invalid', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    assert.equal(denied.status, 401);
+    assert.match(denied.headers.get('www-authenticate'), /resource_metadata=/);
+  }
+});

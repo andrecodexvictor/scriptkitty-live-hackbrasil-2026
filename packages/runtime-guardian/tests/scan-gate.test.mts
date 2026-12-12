@@ -7,6 +7,7 @@ import {
   GATE_LEVELS,
   levelForScore,
   leadingZeroBits,
+  matchesRoute,
   planScanGate,
   protectWithScanGate,
   ScanGate,
@@ -172,4 +173,14 @@ test('HTTP gate rejects malformed solution bodies and stays available', async (t
     assert.deepEqual(await res.json(), { error: 'body' });
   }
   assert.equal(await (await fetch(url)).text(), 'ok');
+});
+
+test('matchesRoute keeps segment boundaries and stays linear on many slashes (CodeQL js/polynomial-redos)', () => {
+  assert.equal(matchesRoute('/health/live', ['/health/']), true);
+  assert.equal(matchesRoute('/health', ['/health///']), true);
+  assert.equal(matchesRoute('/healthcheck.sql', ['/health']), false);
+  const started = performance.now();
+  assert.equal(matchesRoute('/x', ['/' + '/'.repeat(100_000) + 'a']), false);
+  assert.equal(matchesRoute('/x', ['/'.repeat(100_000)]), true); // only slashes = the root, as before
+  assert.ok(performance.now() - started < 200);
 });

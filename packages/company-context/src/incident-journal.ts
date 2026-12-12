@@ -295,6 +295,51 @@ export class DefenseMemory {
     });
   }
 
+  review(id: string, input: z.infer<typeof FeedbackSchema>) {
+    const verdict = FeedbackSchema.parse(input);
+    const now = this.clock();
+    const result = this.connection
+      .prepare(
+        `INSERT INTO defense_reviews(episode_id,verdict,reviewed)
+      SELECT id,?,? FROM defense_episodes WHERE tenant=? AND service=? AND id=? AND opened>=?
+      ON CONFLICT(episode_id) DO UPDATE SET verdict=excluded.verdict WHERE verdict=excluded.verdict`,
+      )
+      .run(verdict, now, ...this.scope, id, now - week);
+    if (!result.changes) throw new Error('Missing incident or conflicting review');
+    return { episodeId: id, verdict };
+  }
+  telemetry() {
+    return this.connection
+      .prepare(
+        `SELECT signal,count(*) AS total,max(observed) AS lastSeen
+      FROM defense_events WHERE tenant=? AND service=? AND received>=? GROUP BY signal ORDER BY signal`,
+      )
+      .all(...this.scope, this.clock() - 3600000);
+  }
+  recent(limit = 20) {
+    const since = this.clock() - week;
+    return this.connection
+      .prepare(
+        `WITH history AS (
+      SELECT e.*,r.verdict, count(*) OVER (PARTITION BY fingerprint ORDER BY opened,e.rowid) AS visits,
+      coalesce(sum(r.verdict='FALSE_POSITIVE') OVER (PARTITION BY fingerprint ORDER BY opened,e.rowid
+        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS mistakes
+      FROM defense_episodes e LEFT JOIN defense_reviews r ON e.id=r.episode_id
+      WHERE e.tenant=? AND e.service=? AND opened>=?)
+      SELECT id, fingerprint, peer_fingerprint AS peerFingerprint, policy_version AS policyVersion, mode,
+        identity_mode AS identityMode, opened AS openedAt,expires AS expiresAt,decoy_id AS decoyEventId,
+        denial_id AS denialEventId,denial_signal AS denialSignal,verdict AS feedback,visits AS episodesInRetention,
+        mistakes AS priorFalsePositives, CASE WHEN mistakes>0 THEN 'REVIEW_POLICY'
+        WHEN visits>=? THEN 'ELEVATED' ELSE 'ROUTINE' END AS reviewPriority
+      FROM history ORDER BY opened DESC,id LIMIT ?`,
+      )
+      .all(
+        ...this.scope,
+        since,
+        this.config.reviewAfterEpisodes,
+        z.number().int().min(1).max(100).parse(limit),
+      );
+  }
   prune() {
     const cutoff = this.clock() - week;
     this.transaction(() => {

@@ -1,0 +1,47 @@
+// Stable public names for clients that only accept letters, numbers and underscores.
+// An addition to the internal catalog must be reviewed before it becomes remotely callable.
+const guides = new Map([
+  [
+    'security.status',
+    'Start here. Report the synthetic ScriptKitty LAB status and locked release controls.',
+  ],
+  [
+    'security.chainbreak.analyze',
+    'Analyze fixtureId payments-lab/baseline, payments-lab/unsafe-rollout, payments-lab/remediated or payments-lab/negative-control. Returns analysisId, inputSha256 and paths.',
+  ],
+  ['security.chainbreak.get', 'Retrieve an existing synthetic analysis using analysisId.'],
+  [
+    'security.judge.evaluate',
+    'Run offline advisory review with analysisId and expectedInputSha256 from the analysis. Human approval is mandatory.',
+  ],
+  [
+    'security.remediation.spec',
+    'Test a proposed permission removal on a copy. Use analysisId, pathId and verifyInMemory=true. Does not modify a repository or deploy.',
+  ],
+  ['security.evidence.get', 'Check evidence using analysisId or evidenceId from this lab.'],
+  ['security.audit.start', 'Start a synthetic payments-lab audit using fixtureId. Returns auditId.'],
+  ['security.audit.get', 'Read the synthetic audit using auditId or analysisId.'],
+]);
+
+export function agentCatalog(engine) {
+  const names = new Map();
+  const catalog = engine
+    .list()
+    .filter((tool) => guides.has(tool.id))
+    .map((tool) => {
+      const id = 'scriptkitty_' + tool.id.slice('security.'.length).replaceAll('.', '_');
+      names.set(id, tool.id);
+      return { ...tool, id, description: guides.get(tool.id) };
+    });
+  if (names.size !== guides.size) throw new Error('Incomplete public LAB catalog');
+  return {
+    name: 'scriptkitty-live-lab',
+    version: engine.version,
+    list: () => catalog,
+    invoke(name, input, context) {
+      const id = names.get(name);
+      if (!id) throw new Error('Unknown public tool');
+      return engine.invoke(id, input, context);
+    },
+  };
+}

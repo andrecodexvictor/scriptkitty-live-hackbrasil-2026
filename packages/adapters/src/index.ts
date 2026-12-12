@@ -32,3 +32,8 @@ export * from './owasp-skills-adapter.js';
 
 // 9. Kali Linux Security Verification MCP Adapter Contract (LAB_SANDBOX_ONLY, Allowlisted, SoD + Guardian)
 export * from './kali-mcp-adapter.js';
+
+// Task tracker and chat notifications for PatchCat findings (NOT_CONFIGURED without credentials)
+export * from './finding-ticket.js';
+export * from './linear-issues-adapter.js';
+export * from './slack-notify-adapter.js';

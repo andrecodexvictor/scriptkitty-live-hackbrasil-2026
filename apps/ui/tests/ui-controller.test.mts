@@ -1080,7 +1080,7 @@ describe('@script-kitty/ui — DOM Mounting, All 4 Buttons, Tabs & Mascot States
         true
       );
 
-      // 6. Registered MCP Tools offline fallback aligns with all 16 canonical SECURITY_CAPABILITY_IDS
+      // 6. Registered MCP Tools offline fallback aligns with all 18 canonical SECURITY_CAPABILITY_IDS
       const mcpToolsText = dom.root.querySelector('#panel-mcp-tools')?.textContent ?? '';
       for (const expectedTool of [
         'security.status',
@@ -1093,6 +1093,8 @@ describe('@script-kitty/ui — DOM Mounting, All 4 Buttons, Tabs & Mascot States
         'security.evidence.get',
         'security.gate.plan',
         'security.gate.verify',
+        'security.tasks.sync',
+        'security.tasks.list',
         'security.kali.lab_run',
         'security.kali.service_inventory',
         'security.kali.tls_review',

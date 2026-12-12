@@ -1,11 +1,12 @@
 /**
  * @file packages/security-actions/src/capabilities.ts
- * @description Registers the 16 Security Action Engine capabilities over ChainBreak,
+ * @description Registers the 18 Security Action Engine capabilities over ChainBreak,
  * JEV-as-a-Judge, CompanyBrainStore, and Hardened Kali LAB_SYNTHETIC Verification:
  * - Core 5: `security.chainbreak.analyze`, `security.chainbreak.get`,
  *   `security.judge.evaluate`, `security.remediation.spec`, `security.status`
  * - Audit & Evidence 3: `security.audit.start`, `security.audit.get`, `security.evidence.get`
  * - Anti-scan gate 2: `security.gate.plan`, `security.gate.verify` (LAB inventories, human approval)
+ * - Tasks 2: `security.tasks.sync`, `security.tasks.list` (Linear issues and Slack alerts when configured)
  * - Kali LAB_SYNTHETIC 6: `security.kali.lab_run`, `security.kali.service_inventory`,
  *   `security.kali.tls_review`, `security.kali.web_passive_baseline`,
  *   `security.kali.local_code_scan`, `security.kali.get_run`
@@ -20,6 +21,13 @@ import {
   verifyScanGate,
   type GateInventory,
 } from '../../runtime-guardian/dist/scan-gate/index.js';
+import {
+  createTaskIntegrations,
+  severityOf,
+  ticketFromPath,
+  type IntegrationsOptions,
+  type TaskRecord,
+} from './tasks.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -86,6 +94,8 @@ export const SECURITY_CAPABILITY_IDS = [
   'security.evidence.get',
   'security.gate.plan',
   'security.gate.verify',
+  'security.tasks.sync',
+  'security.tasks.list',
   'security.kali.lab_run',
   'security.kali.service_inventory',
   'security.kali.tls_review',
@@ -112,6 +122,8 @@ export interface CreateSecurityActionEngineOptions {
   fixturesDir?: string;
   /** Directory with the anti-scan gate route inventories (defaults to fixtures/gate-lab). */
   gateInventoriesDir?: string;
+  /** Linear and Slack credentials; without them both report NOT_CONFIGURED (see integrationsFromEnv). */
+  integrations?: IntegrationsOptions;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -282,6 +294,12 @@ const RemediationSpecOutputSchema = z.object({
     evidenceCount: z.number().int().positive(),
     releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
   }).optional(),
+  taskUpdate: z.object({
+    fingerprint: z.string(),
+    status: z.literal('FIX_VERIFIED_PENDING_REVIEW'),
+    linear: z.string(),
+    slack: z.string(),
+  }).optional(),
   requiresHumanApproval: z.literal(true),
   autoApplyAllowed: z.literal(false),
   mergeAllowed: z.literal(false),
@@ -327,6 +345,47 @@ const GateVerifyOutputSchema = z.object({
   mergeAllowed: z.literal(false),
   deployAllowed: z.literal(false),
   externalExecution: z.literal(false),
+});
+
+const TasksSyncInputSchema = z
+  .object({ analysisId: z.string().trim().min(1, 'analysisId is required') })
+  .strict();
+
+const IntegrationStateSchema = z.enum(['CONFIGURED', 'NOT_CONFIGURED']);
+const NotifyOutcomeSchema = z.object({
+  state: z.enum(['NOT_CONFIGURED', 'SENT', 'ERROR', 'SKIPPED']),
+  action: z.enum(['created', 'commented']).optional(),
+  identifier: z.string().optional(),
+  url: z.string().optional(),
+  error: z.string().optional(),
+});
+const TaskRecordSchema = z.object({
+  fingerprint: z.string(),
+  severity: z.enum(['P0', 'P1', 'P2', 'P3']),
+  title: z.string(),
+  analysisId: z.string(),
+  pathId: z.string(),
+  status: z.enum(['OPEN', 'FIX_VERIFIED_PENDING_REVIEW']),
+  linear: z.object({ identifier: z.string(), url: z.string() }).nullable(),
+  updatedAt: z.string(),
+});
+
+const TasksSyncOutputSchema = z.object({
+  analysisId: z.string(),
+  tasks: z.array(TaskRecordSchema.extend({ linearResult: NotifyOutcomeSchema, slackResult: NotifyOutcomeSchema })),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  closesIssues: z.literal(false),
+  mode: z.literal('LAB'),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+});
+
+const TasksListOutputSchema = z.object({
+  tasks: z.array(TaskRecordSchema.extend({ linearState: z.string().nullable() })),
+  pending: z.number().int().nonnegative(),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  linearError: z.string().optional(),
+  mode: z.literal('LAB'),
 });
 
 function defaultGateInventoriesDir(): string {
@@ -471,6 +530,7 @@ export function createSecurityActionRuntime(
   const nowFn = options.now ?? (() => new Date().toISOString());
   const engineName = options.name ?? '@script-kitty/security-actions';
   const engineVersion = options.version ?? '0.1.0';
+  const tasks = createTaskIntegrations(options.integrations);
 
   const analyzeCapability = defineCapability({
     id: 'security.chainbreak.analyze',
@@ -780,6 +840,7 @@ export function createSecurityActionRuntime(
         }
 
         let verification: z.infer<typeof RemediationSpecOutputSchema>['verification'];
+        let taskUpdate: z.infer<typeof RemediationSpecOutputSchema>['taskUpdate'];
         if (input.verifyInMemory) {
           const before = SecurityAnalysisSchema.parse(analysis);
           const proposal = RemediationSpecSchema.parse(spec);
@@ -808,6 +869,20 @@ export function createSecurityActionRuntime(
             evidenceCount: bundle.leafCount,
             releaseDecision: 'PENDING_HUMAN_APPROVAL',
           };
+
+          // A tracked finding whose fix is verified moves to review; a person closes it.
+          const verifiedPath = before.paths.find((p) => p.pathId === input.pathId);
+          if (status === 'VERIFIED_IN_LAB' && after.paths.length === 0 && verifiedPath) {
+            const ticket = ticketFromPath(verifiedPath, before);
+            const record = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
+            if (record) {
+              const note = `Correção verificada em LAB pelo PatchCat: ${removedEdge} removida, rotas ${before.paths.length} → ${after.paths.length}, fluxos ${verification.preservedOperations}/${verification.operations}. Raiz Merkle ${bundle.merkleRoot}. Aguarda revisão humana.`;
+              const linear = await tasks.linear.markVerified(ticket.fingerprint, note);
+              const slack = await tasks.slack.notifyVerified(ticket.title, note, record.linear?.url);
+              tasks.registry.put(ctx.tenantId, { ...record, status: 'FIX_VERIFIED_PENDING_REVIEW', updatedAt: nowFn() });
+              taskUpdate = { fingerprint: ticket.fingerprint, status: 'FIX_VERIFIED_PENDING_REVIEW', linear: linear.state, slack: slack.state };
+            }
+          }
         }
 
         return {
@@ -815,6 +890,7 @@ export function createSecurityActionRuntime(
           pathId: input.pathId,
           remediationSpec: spec as unknown as Record<string, unknown>,
           ...(verification ? { verification } : {}),
+          ...(taskUpdate ? { taskUpdate } : {}),
           requiresHumanApproval: true as const,
           autoApplyAllowed: false as const,
           mergeAllowed: false as const,
@@ -903,6 +979,11 @@ export function createSecurityActionRuntime(
             mode: 'LAB_SANDBOX_ONLY',
             actions: [...KALI_LAB_ACTION_IDS],
             externalExecution: false,
+          },
+          taskIntegrations: {
+            linear: tasks.linear.state,
+            slack: tasks.slack.state,
+            closesIssues: false,
           },
           scanGate: {
             status: 'READY',
@@ -1633,6 +1714,108 @@ export function createSecurityActionRuntime(
     },
   });
 
+  const tasksSyncCapability = defineCapability({
+    id: 'security.tasks.sync',
+    title: 'Sync Findings To Tasks',
+    description:
+      'Turns every forbidden route of an analysis into one tracked task (stable fingerprint). When configured, creates or comments the Linear issue and alerts Slack for new P0/P1 findings. Never closes issues; without credentials the integrations report NOT_CONFIGURED.',
+    inputSchema: TasksSyncInputSchema,
+    outputSchema: TasksSyncOutputSchema,
+    access: {
+      requiredScopes: ['security:remediate'],
+      costUnits: 3,
+      timeoutMs: 30_000,
+    },
+    annotations: {
+      readOnly: false,
+      destructive: false,
+      idempotent: true,
+      openWorld: true,
+    },
+    async run(input, ctx) {
+      try {
+        const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
+        const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
+        for (const path of analysis.paths) {
+          const ticket = ticketFromPath(path, analysis);
+          const previous = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
+          const linearResult = await tasks.linear.upsert(ticket, previous ? `Encontrado de novo na análise ${analysis.analysisId}.` : undefined);
+          const linear = linearResult.state === 'SENT'
+            ? { identifier: linearResult.issue.identifier, url: linearResult.issue.url }
+            : previous?.linear ?? null;
+          const record: TaskRecord = {
+            fingerprint: ticket.fingerprint,
+            severity: severityOf(path.riskRecommendation),
+            title: ticket.title,
+            analysisId: analysis.analysisId,
+            pathId: path.pathId,
+            status: previous?.status ?? 'OPEN',
+            linear,
+            updatedAt: nowFn(),
+          };
+          const isNew = tasks.registry.put(ctx.tenantId, record);
+          const urgent = record.severity === 'P0' || record.severity === 'P1';
+          const slackResult = isNew && urgent
+            ? await tasks.slack.notifyFinding(ticket, linear?.url)
+            : { state: 'SKIPPED' as const };
+          synced.push({
+            ...record,
+            linearResult: linearResult.state === 'SENT'
+              ? { state: 'SENT', action: linearResult.action, identifier: linearResult.issue.identifier, url: linearResult.issue.url }
+              : linearResult.state === 'ERROR'
+                ? { state: 'ERROR', error: linearResult.error }
+                : { state: 'NOT_CONFIGURED' },
+            slackResult,
+          });
+        }
+        return {
+          analysisId: analysis.analysisId,
+          tasks: synced,
+          integrations: { linear: tasks.linear.state, slack: tasks.slack.state },
+          closesIssues: false as const,
+          mode: 'LAB' as const,
+          mergeAllowed: false as const,
+          deployAllowed: false as const,
+        };
+      } catch (err) {
+        throw mapDomainError(err, ctx);
+      }
+    },
+  });
+
+  const tasksListCapability = defineCapability({
+    id: 'security.tasks.list',
+    title: 'List Pending Security Tasks',
+    description:
+      "Lists the tenant's tracked findings and their state; when Linear is configured, adds the issue state, only for fingerprints this tenant synced.",
+    inputSchema: StatusInputSchema,
+    outputSchema: TasksListOutputSchema,
+    access: {
+      requiredScopes: ['security:read'],
+      costUnits: 1,
+      timeoutMs: 15_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: true,
+    },
+    async run(_input, ctx) {
+      const local = tasks.registry.list(ctx.tenantId);
+      const remote = await tasks.linear.listOpen();
+      const stateByFingerprint = new Map(remote.tasks.filter((t) => t.fingerprint).map((t) => [t.fingerprint as string, t.stateName]));
+      const listed = local.map((t) => ({ ...t, linearState: stateByFingerprint.get(t.fingerprint) ?? null }));
+      return {
+        tasks: listed,
+        pending: listed.filter((t) => t.status === 'OPEN').length,
+        integrations: { linear: tasks.linear.state, slack: tasks.slack.state },
+        ...(remote.error ? { linearError: remote.error } : {}),
+        mode: 'LAB' as const,
+      };
+    },
+  });
+
   const engine = createEngine({
     name: engineName,
     version: engineVersion,
@@ -1647,6 +1830,8 @@ export function createSecurityActionRuntime(
       evidenceGetCapability,
       gatePlanCapability,
       gateVerifyCapability,
+      tasksSyncCapability,
+      tasksListCapability,
       ...kaliLabCapabilities,
     ],
     defaultTimeoutMs: options.defaultTimeoutMs,

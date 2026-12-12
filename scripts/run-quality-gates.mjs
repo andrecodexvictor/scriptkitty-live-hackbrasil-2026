@@ -746,7 +746,7 @@ async function runGatesG03G04G05(pkgs) {
     const listAlpha = await rpc('G03.3_tools_list', { token: tokenAlpha, sessionId: alphaSid, body: { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} } });
     assert.equal(listAlpha.res.status, 200);
     const listedTools = (listAlpha.parsedJson?.result?.tools ?? []).map((t) => t.name).sort();
-    assert.equal(listedTools.length, 16, `Expected 16 MCP tools, got ${listedTools.length}`);
+    assert.equal(listedTools.length, 18, `Expected 18 MCP tools, got ${listedTools.length}`);
     assert.deepEqual(listedTools, runtime.engine.list().map((c) => c.id).sort());
 
     const callTool = (step, id, name, args = {}, opts = {}) =>

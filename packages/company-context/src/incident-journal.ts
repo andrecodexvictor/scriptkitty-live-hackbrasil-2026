@@ -98,3 +98,126 @@ const schema = `
   CREATE INDEX IF NOT EXISTS journal_active ON defense_episodes(tenant,service,revision,expires);
   CREATE INDEX IF NOT EXISTS journal_recent ON defense_episodes(tenant,service,opened);
 `;
+
+export class DefenseMemory {
+  private readonly connection: DatabaseSync;
+  private readonly secret: Buffer;
+  private config: DefensePolicy;
+  private readonly scope: [string, string];
+  private generation: string;
+
+  constructor(
+    path: string,
+    policy: z.input<typeof DefensePolicySchema>,
+    key: Uint8Array,
+    private readonly clock = Date.now,
+  ) {
+    if (key.byteLength < 32) throw new RangeError('Expected a 256-bit HMAC key');
+    this.secret = Buffer.from(key);
+    this.config = Object.freeze(DefensePolicySchema.parse(policy));
+    this.scope = [this.config.tenantId, this.config.serviceId];
+    this.connection = new DatabaseSync(path);
+    try {
+      this.connection.exec(schema);
+      this.generation = this.selectGeneration(this.config);
+      this.prune();
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  get policy() {
+    return this.config;
+  }
+  close() {
+    this.connection.close();
+  }
+  private transaction<T>(fn: () => T): T {
+    this.connection.exec('BEGIN IMMEDIATE');
+    try {
+      const output = fn();
+      this.connection.exec('COMMIT');
+      return output;
+    } catch (error) {
+      this.connection.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  private selectGeneration(next: DefensePolicy) {
+    return this.transaction(() => {
+      const hash = createHash('sha256').update(JSON.stringify(next)).digest('hex');
+      const current = this.connection
+        .prepare('SELECT digest,generation FROM defense_policies WHERE tenant=? AND service=?')
+        .get(...this.scope);
+      if (current?.digest === hash) return String(current.generation);
+      const epoch = randomUUID();
+      this.connection
+        .prepare(
+          'INSERT OR REPLACE INTO defense_policies(tenant,service,digest,generation) VALUES(?,?,?,?)',
+        )
+        .run(...this.scope, hash, epoch);
+      return epoch;
+    });
+  }
+  reload(input: unknown) {
+    const next = DefensePolicySchema.parse(input);
+    if (next.tenantId !== this.scope[0] || next.serviceId !== this.scope[1])
+      throw new Error('Tenant and service are fixed at startup');
+    this.generation = this.selectGeneration(next);
+    this.config = Object.freeze(next);
+  }
+
+  private keys(input: DefenseSource) {
+    const src = DefenseSourceSchema.parse(input);
+    const hash = (kind: string, value: string) =>
+      createHmac('sha256', this.secret)
+        .update(JSON.stringify(['scriptkitty.hub.v1', ...this.scope, kind, value]))
+        .digest('hex');
+    const session = src.kind === 'DIRECT_IP' ? null : hash('SESSION', src.value);
+    const peer =
+      src.kind === 'SESSION'
+        ? null
+        : hash('DIRECT_IP', ipKey(src.kind === 'DIRECT_IP' ? src.value : src.peerIp));
+    const pair = this.config.identityMode === 'SESSION_AND_DIRECT_IP';
+    if (src.kind !== this.config.identityMode && !(pair && src.kind === 'DIRECT_IP'))
+      throw new Error('Identity mode mismatch');
+    return pair ? { key: session, peer } : { key: session ?? peer, peer: null };
+  }
+
+  private decide(
+    recommendedAction: z.infer<typeof action>,
+    seconds?: number,
+  ): z.infer<typeof DefenseDecisionSchema> {
+    const mode = this.config.mode;
+    return {
+      mode,
+      action: mode === 'OBSERVE' ? 'PASS' : recommendedAction,
+      recommendedAction,
+      ...(seconds ? { retryAfterSeconds: seconds } : {}),
+    };
+  }
+  private restriction(key: string | null, peer: string | null, now: number) {
+    const last = this.connection
+      .prepare(
+        `SELECT MAX(expires) AS until FROM defense_episodes e
+      WHERE tenant=? AND service=? AND revision=? AND expires>? AND (fingerprint=? OR peer_fingerprint=?)
+      AND NOT EXISTS (SELECT 1 FROM defense_reviews WHERE episode_id=e.id AND verdict='FALSE_POSITIVE')`,
+      )
+      .get(...this.scope, this.generation, now, key, peer);
+    return last?.until ? this.decide('BLOCK', Math.ceil((Number(last.until) - now) / 1000)) : undefined;
+  }
+  inspect(source: DefenseSource) {
+    const { key, peer } = this.keys(source);
+    return this.restriction(key, peer, this.clock()) ?? this.decide('PASS');
+  }
+
+  prune() {
+    const cutoff = this.clock() - week;
+    this.transaction(() => {
+      this.connection.prepare('DELETE FROM defense_events WHERE received<?').run(cutoff);
+      this.connection.prepare('DELETE FROM defense_episodes WHERE opened<?').run(cutoff);
+    });
+  }
+}

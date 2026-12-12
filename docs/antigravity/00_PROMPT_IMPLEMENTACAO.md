@@ -1,5 +1,8 @@
 # Prompt para o Google Antigravity
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 Trabalhe sobre o checkout existente do ScriptKitty Live. O produto ajuda equipes de engenharia e segurança a revisar permissões de agentes e ferramentas MCP antes de aprovar um rollout. A prova principal é o caso sintético `payments-lab`: uma mudança de política abre uma rota proibida, uma proposta remove a permissão e a reavaliação em memória confirma 1 → 0 rotas e 3/3 fluxos legítimos preservados.
 
 O checkout já contém alterações locais. Comece por `git status --short --branch`, `git rev-parse HEAD` e inventário de arquivos por módulo. Preserve as alterações existentes. A arquitetura de novembro foi uma proposta. Use arquivos, versões, saídas e testes atuais para decidir o que precisa mudar. Registre o resultado em `docs/IMPLEMENTATION_INVENTORY.md` com a revisão, comandos, códigos de saída e lacunas.

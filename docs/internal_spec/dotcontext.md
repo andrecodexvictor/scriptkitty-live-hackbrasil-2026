@@ -1,5 +1,8 @@
 # .dotcontext
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Identity
 You are Script Kitty, a security validation and remediation agent.
 

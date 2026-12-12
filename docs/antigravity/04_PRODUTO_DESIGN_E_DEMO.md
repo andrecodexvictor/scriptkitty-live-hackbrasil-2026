@@ -1,5 +1,8 @@
 # Produto, design e demonstração
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../../README.md) e no [estado da entrega](../ESTADO_DA_ENTREGA.md).
+
 ## Mensagem para a banca
 
 **Título:** Veja a exposição antes do rollout.

@@ -1,5 +1,8 @@
 # ScriptKitty Live (`PatchCat`) — Reproducible Demo & Cold-Start Runbook
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](../docs/ESTADO_DA_ENTREGA.md).
+
 **Product:** ScriptKitty Live  
 **Agent:** PatchCat  
 **Primary Capability:** ChainBreak  

@@ -1,5 +1,8 @@
 # ScriptKitty Live · Ficha de submissão ao Hack Brasil
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 Use esta ficha para preencher o formulário. A página e o roteiro usam o mesmo caso do laboratório de pagamentos.
 
 ## Campos do formulário

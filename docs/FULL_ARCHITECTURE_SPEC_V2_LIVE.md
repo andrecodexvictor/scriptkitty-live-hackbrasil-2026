@@ -1,5 +1,8 @@
 # ScriptKitty 2.0 & ScriptKitty Live — Master Unified Technical Architecture Specification
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Document ID:** `SK-SPEC-V2-LIVE-001`  
 **Status:** Canonical Architecture Specification (Authoritative Cross-Plane Reference)  
 **Primary Workspaces:** [`packages/`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/package.json) · [`apps/`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/README.md) · [`fixtures/payments-lab/`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/fixtures/payments-lab/unsafe-rollout.json)  

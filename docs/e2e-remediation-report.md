@@ -1,5 +1,8 @@
 # ScriptKitty 2.0 — Empirical E2E Remediation & Verification Report
 
+> [!NOTE]
+> Documento histórico da submissão de 21/11/2026, mantido como registro. O estado atual está no [README](../README.md) e no [estado da entrega](ESTADO_DA_ENTREGA.md).
+
 **Report Date:** `2026-11-11`  
 **Target Environment:** Isolated Local `LAB` Environment (`apps/lab-app`, `fixtures/payments-lab/*`)  
 **Engine Implementations:** [`@script-kitty/remediation-engine`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/packages/remediation-engine/src/index.ts), [`@script-kitty/chainbreak`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/packages/chainbreak/src/index.ts), [`@script-kitty/verification-suite`](file:///c:/Users/adm/Desktop/Prototipos/Script%20Kitty/packages/verification-suite/tests/run-all.mts)  

@@ -272,7 +272,7 @@ for (const page of PAGES.filter((p) => p.key !== 'home')) {
   for (const lang of ['pt', 'en']) {
     const c = page[lang];
     const other = lang === 'pt' ? 'en' : 'pt';
-    const blocks = typeof c.blocks === 'function' ? c.blocks() : c.blocks;
+    const blocks = typeof c.blocks === 'function' ? c.blocks({ origin }) : c.blocks;
     const head = renderHead({
       origin,
       lang,
@@ -309,6 +309,70 @@ ${footer(lang)}`;
     );
   }
 }
+
+// ---------- llms.txt e llms-full.txt ----------
+// O índice e o guia completo saem dos mesmos dados das páginas. O guia técnico do PR #1
+// (public/llms-full.txt) entra no fim do llms-full.txt, sem alteração.
+const prGuide = readFileSync(dist('llms-full.txt'), 'utf8').replace(/^# .*\n+(> .*\n+)?/, '');
+const otherPages = PAGES.filter((p) => p.key !== 'home');
+const steps = LANDING.pt.steps.map((s, i) => `${i + 1}. **${s.title}.** ${s.text}`).join('\n');
+const plans = PLANS.map((pl) => `- **${pl.copy.pt.name}:** ${pl.copy.pt.price}, ${pl.copy.pt.period}. ${pl.copy.pt.features.join('; ')}.`).join('\n');
+const llms = `# ScriptKitty Live
+
+> ${OBJECTIVE.pt}
+
+${OBJECTIVE.en}
+
+## Para quem é
+
+${LANDING.pt.who.map((w) => `- **${w.title}.** ${w.text}`).join('\n')}
+
+## Como funciona
+
+${steps}
+
+Hoje o produto roda em modo laboratório (LAB), com dados sintéticos, e toda correção exige aprovação humana. O resultado prova um caminho no modelo de permissões, não uma invasão executada. Não substitui um pentest completo.
+
+## Planos
+
+${plans}
+
+${PLANS_COPY.pt.annualNote} ${PLANS_COPY.pt.launchNote}
+
+## Páginas
+
+- [Página inicial](/): o que é, para quem, como funciona, planos e perguntas frequentes.
+${otherPages.map((p) => `- [${p.pt[`h1`]}](${p.paths.pt}): ${p.pt.description}`).join('\n')}
+- [English home](/en/): ${OBJECTIVE.en}
+
+## Leitura
+
+- [Visão do produto em Markdown](/index.md): versão em texto da página inicial e resumo técnico.
+- [Guia completo para agentes](/llms-full.txt): conteúdo de todas as páginas, ferramentas MCP, escopos e evidências.
+- [Mapa do site](/sitemap.xml): todas as páginas em PT e EN.
+- [Legendas em português](/demo/scriptkitty-runtime.vtt): texto do vídeo de demonstração.
+
+## Optional
+
+- [Código público](${REPO_URL}): confira a revisão disponível antes de atribuir funcionalidades a um deploy.
+- [Vídeo de laboratório](/demo/scriptkitty-runtime.mp4): fluxo web, CLI, MCP e contenção temporária.
+`;
+write('llms.txt', llms);
+
+const pageMarkdown = (page, lang) => readFileSync(dist(page.paths[lang].slice(1) + 'index.md'), 'utf8').split('\n---\n')[0].trim();
+const full = `# ScriptKitty Live
+
+> ${OBJECTIVE.pt}
+
+Este arquivo reúne, em Markdown, o conteúdo de todas as páginas públicas (em português) e o guia técnico para agentes de IA. Versões em inglês: [/en/](/en/) e as páginas em /en/.
+
+${homeMarkdown('pt').replace(/^# .*\n+> .*\n+/, '')}
+${otherPages.map((p) => pageMarkdown(p, 'pt').replace(/^# /, '## ').replace(/\n## /g, '\n### ')).join('\n\n')}
+
+# Guia técnico para agentes
+
+${prGuide}`;
+write('llms-full.txt', full);
 
 if (!existsSync(dist('brand/og-image.png'))) throw new Error('prerender: og-image.png missing from public/brand');
 console.log(`prerender: ${PAGES.length * 2} pages for ${origin}`);

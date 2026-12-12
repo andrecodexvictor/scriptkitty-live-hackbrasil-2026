@@ -23,6 +23,7 @@ type Lang = 'en' | 'pt';
 type Theme = 'dark' | 'light';
 
 import { REPO_URL } from './plans';
+import { SITE_PAGES } from './site-pages';
 const verificationUrl = new URL("./payments-verification.json", import.meta.url).href;
 
 const COPY: Record<
@@ -716,8 +717,10 @@ function render(focusId = document.activeElement?.id): void {
     <footer class="site-footer">
       <div class="footer-inner">
         <span class="footer-meta">${t.footerText}</span>
+        <nav class="footer-links" aria-label="${isPt ? 'Páginas' : 'Pages'}">
+          ${SITE_PAGES.filter((page) => page.key !== 'home').map((page) => `<a href="${page.paths[lang]}">${page.nav[lang]}</a>`).join('')}
+        </nav>
         <div class="footer-links">
-          <a href="#planos">${isPt ? 'Planos' : 'Plans'}</a>
           <a href="/index.md">Markdown</a>
           <a href="/llms.txt">${isPt ? 'Guia para IA' : 'AI guide'}</a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>

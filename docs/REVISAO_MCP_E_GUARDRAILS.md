@@ -10,7 +10,7 @@
 | Agente remoto | [Catálogo](../scripts/edge/agent-catalog.mjs) e [gateway](../scripts/serve-public-demo.mjs) | Oito ferramentas em `/agent/mcp` via Streamable HTTP. Dados sintéticos compartilhados em memória. Sem acesso a arquivos locais ou a credenciais do hub. |
 | Agente no navegador | [WebMCP](../vercel-app/src/web-mcp.ts) | Registra o catálogo em `document.modelContext` ou `navigator.modelContext` quando disponível. Requer contexto seguro. A página informa se a integração nativa está ativa. |
 | MCP local por stdio | [Servidor local](../apps/mcp-server/src/server.ts) e [leitor](../apps/mcp-server/src/scanner.ts) | Acesso a arquivos nas raízes autorizadas. Regras locais por padrão de texto e relatório de achados. |
-| Hub defensivo privado | [Ferramentas de incidentes](../packages/security-actions/src/incident-tools.ts) | Processa observações HTTP e eventos de permissão do PostgreSQL. A revisão de um episódio exige a chave do operador. |
+| Hub defensivo privado | [Ferramentas de incidentes](../packages/security-actions/src/incident-tools.ts) | Processa observações HTTP e eventos de permissão do PostgreSQL. A revisão de um episódio exige a chave do operador. O [conector Git opcional](CONECTOR_PRIVADO_E_MODELO_COMERCIAL.md) exige a chave de desenvolvimento para consultar metadados do commit autorizado. |
 
 ## Auditoria de código
 

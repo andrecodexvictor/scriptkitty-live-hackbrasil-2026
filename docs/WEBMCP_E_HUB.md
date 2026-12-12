@@ -48,6 +48,12 @@ O modo padrão `CERBERUS_MODE=suspect` aplica verificação do navegador conform
 
 Configure `CERBERUS_TRUSTED_PROXIES` apenas com os CIDRs dos proxies controlados. Sem atribuição confiável, visitantes atrás de uma rede privada podem compartilhar uma cota. `CERBERUS_CF_HEADER=auto` considera a procedência da Cloudflare. Use `never` para ignorar esse cabeçalho. `always` exige um proxy confiável que substitua o cabeçalho recebido. As iscas contêm dados fictícios. A reputação e as restrições da camada web são locais ao processo e expiram.
 
+## Leitura por Firecrawl e agentes
+
+A raiz entrega HTML sem depender de JavaScript. Para extrair o conteúdo, leia `/index.md` ou selecione o elemento `main` da página. Os arquivos `/llms.txt` e `/llms-full.txt` fornecem o índice e o guia. A tradução das chamadas em nomes de ferramentas pode ser conferida pelo teste de leitura em `npm run test:public`.
+
+Em um build de publicação defina `SITE_ORIGIN` com a origem HTTPS correta, sem caminho. O build também reconhece `VERCEL_PROJECT_PRODUCTION_URL`. No Docker, use o argumento de build `SITE_ORIGIN`. Com uma origem configurada, o build gera links absolutos, a URL canônica e `/sitemap.xml`. Sem ela, o guia usa links relativos à raiz. As regras de tráfego do Cerberus continuam valendo para extratores. O modo `all` pode exigir JavaScript e impedir a leitura automatizada. O arquivo robots.txt informa preferências de rastreamento e não controla acesso.
+
 ## Hub privado
 
 ```sh

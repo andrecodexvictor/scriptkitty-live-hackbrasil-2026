@@ -30,6 +30,14 @@ The [hosted LAB guide](docs/WEBMCP_E_HUB.md) covers the live landing page, the b
 
 The [audit coverage review](docs/REVISAO_MCP_E_GUARDRAILS.md) separates local repository checks, agent guardrail self-tests, and hosted policy verification. The private hub uses separate credentials and a persistent incident journal. Run `npm run demo:hub` after the workspace build to verify recovery with embedded PostgreSQL.
 
+## Local audit and AI readers
+
+Run `npm ci` and `npm --prefix vercel-app ci` with Node 24. Use `npm run audit:local` in this trusted checkout to build the hosted console, compare the recorded results, and test the selected control suites. Use `npm run audit:skills` after compiling the workspaces to check skill routing and the 24 domain mappings.
+
+For another authorized checkout, use `npm run audit:repo -- /absolute/path/to/repository`. The [private HTTP connector](docs/CONECTOR_PRIVADO_E_MODELO_COMERCIAL.md) reports committed Git metadata without executing the target's scripts. See the [local audit report](docs/AUDITORIA_LOCAL.md) for the checks and their limits.
+
+The [reader index](vercel-app/public/llms.txt), [full agent guide](vercel-app/public/llms-full.txt), and [Markdown overview](vercel-app/public/index.md) ship with the landing page. Set `SITE_ORIGIN` to the public HTTPS origin at build time for canonical URLs and a sitemap.
+
 ## Run the submission demo
 
 Use Node.js 24 from the repository root.

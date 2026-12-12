@@ -24,7 +24,8 @@
     "test:cerberus": "node --test scripts/edge/*.test.mjs",
     "demo:public": "node scripts/serve-public-demo.mjs",
     "test:public": "node --test scripts/public-demo.test.mjs scripts/web-mcp.test.mjs",
-    "audit:skills": "node --test scripts/skills.test.mjs"
+    "audit:skills": "node --test scripts/skills.test.mjs",
+    "audit:repo": "node scripts/repository-audit.mjs"
   },
   "keywords": [
     "security",

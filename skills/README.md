@@ -58,8 +58,9 @@ Em outro cliente compatível com `SKILL.md`, use o mecanismo de importação do 
 Com Node.js 24 e os workspaces da demo compilados, rode da raiz do checkout:
 
 ```sh
+npm run audit:skills
 node scripts/verify-payments-case.mjs
 node scripts/demo-chainbreak-mcp.mjs
 ```
 
-O primeiro comando recalcula a mitigação em memória. O segundo consulta os dois cenários sintéticos pelo servidor MCP local por stdio. O resultado esperado é **1 → 0 rotas proibidas e 3/3 fluxos preservados**. O plano de revisão também funciona fora do checkout com os arquivos do pack.
+A auditoria verifica catálogo, roteamento, nomes e referências locais após o build. O segundo comando recalcula a mitigação em memória. O terceiro consulta os dois cenários sintéticos pelo servidor MCP local por stdio. O resultado esperado é **1 → 0 rotas proibidas e 3/3 fluxos preservados**. O plano de revisão também funciona fora do checkout com os arquivos do pack.

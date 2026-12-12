@@ -48,7 +48,7 @@ A gravação da aplicação serve de base para a edição. O vídeo do formulár
 
 Veja o [estado da entrega por requisito](ESTADO_DA_ENTREGA.md).
 
-- **Skills de domínio:** o [pacote ScriptKitty](../skills/README.md) reúne 33 skills defensivas para os 24 domínios do catálogo. As instruções e os exemplos estão no checkout, com publicação pendente.
+- **Skills de domínio:** o [pacote ScriptKitty](../skills/README.md) reúne 34 skills defensivas para os 24 domínios do catálogo. As instruções e os exemplos estão no checkout, com publicação pendente.
 - **Publicação:** a revisão do pacote precisa estar no repositório e a landing dessa revisão precisa responder em HTTPS sem login.
 - **Vídeo da equipe:** falta validar o link com todos os integrantes em câmera, falas e duração de até 3 minutos.
 - **Trilha e aceites:** o nome oficial da trilha precisa ser confirmado no seletor. A equipe também precisa revisar os aceites do formulário.

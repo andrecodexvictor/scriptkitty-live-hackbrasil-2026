@@ -29,6 +29,9 @@ const SEVERITY_LABEL: Record<FindingTicket['severity'], string> = {
 };
 
 export class SlackNotifyAdapter {
+  // Bounded, per-channel delivery history for this adapter's lifetime.
+  private readonly delivered = new Set<string>();
+  private readonly pending = new Map<string, Promise<SlackNotifyResult>>();
   private readonly endpoint: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -44,14 +47,32 @@ export class SlackNotifyAdapter {
   }
 
   /** Alert for a new finding, linking the issue when there is one. */
-  async notifyFinding(ticket: FindingTicket, issueUrl?: string): Promise<SlackNotifyResult> {
+  async notifyFinding(ticket: FindingTicket, issueUrl?: string): Promise<SlackNotifyResult | { state: 'SKIPPED' }> {
+    const key = ticket.fingerprint;
+    if (this.delivered.has(key)) return { state: 'SKIPPED' };
+    const active = this.pending.get(key);
+    if (active) return active;
     const lines = [
       `*PatchCat · ${SEVERITY_LABEL[ticket.severity]}* · ${ticket.title}`,
       ticket.summary,
       ...(issueUrl ? [`Issue: ${issueUrl}`] : []),
       'LAB · merge e deploy bloqueados · revisão humana obrigatória',
     ];
-    return this.post(lines.join('\n'));
+    const request = this.post(lines.join('\n'));
+    this.pending.set(key, request);
+    try {
+      const result = await request;
+      if (result.state === 'SENT') {
+        if (this.delivered.size >= 4096) {
+          const oldest = this.delivered.values().next().value;
+          if (oldest !== undefined) this.delivered.delete(oldest);
+        }
+        this.delivered.add(key);
+      }
+      return result;
+    } finally {
+      this.pending.delete(key);
+    }
   }
 
   /** Alert that a fix was verified in the LAB and waits for human review. */

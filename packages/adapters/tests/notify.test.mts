@@ -129,3 +129,18 @@ test('Slack: bot token goes in the header only and the text is redacted', async 
   assert.ok(String(sent?.body.text).includes('SEC-1'));
   assert.ok(renderTicketMarkdown(ticket).includes('revisão humana obrigatória'));
 });
+
+test('Slack retries failed alerts, coalesces concurrent calls and skips only successful deliveries', async () => {
+  let attempts = 0;
+  const slack = new SlackNotifyAdapter({
+    botToken: 'test', channelId: 'alerts',
+    fetchImpl: async () => Response.json({ ok: ++attempts > 1 }),
+  });
+  assert.equal((await slack.notifyFinding(ticket)).state, 'ERROR');
+  const results = await Promise.all([slack.notifyFinding(ticket), slack.notifyFinding(ticket)]);
+  assert.deepEqual(results.map((r) => r.state), ['SENT', 'SENT']);
+  assert.equal((await slack.notifyFinding(ticket)).state, 'SKIPPED');
+  assert.equal(attempts, 2);
+  assert.equal((await slack.notifyFinding({ ...ticket, fingerprint: fingerprintFinding(['other']) })).state, 'SENT');
+  assert.equal(attempts, 3);
+});

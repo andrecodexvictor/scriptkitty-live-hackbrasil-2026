@@ -19,12 +19,19 @@ RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production HOST=:: PORT=8080
+ENV NODE_ENV=production \
+    HOME=/tmp \
+    HOST=:: \
+    PORT=8080 \
+    SCAN_GATE_MODE=OBSERVE \
+    HARNESS2_EXPERIMENTS_ENABLED=false \
+    KALI_MCP_SANDBOX_ENABLED=false \
+    NO_PROXY=127.0.0.1,localhost,::1
 COPY --chown=node:node --from=lab /build/node_modules ./node_modules
 COPY --chown=node:node --from=lab /build/runtime/ ./
 COPY --chown=node:node --from=lab /build/apps/ui/dist ./apps/ui/dist
 COPY --chown=node:node --from=landing /web/dist ./vercel-app/dist
-COPY --chown=node:node fixtures/payments-lab ./fixtures/payments-lab
+COPY --chown=node:node fixtures ./fixtures
 COPY --chown=node:node scripts/serve-public-demo.mjs ./scripts/
 COPY --chown=node:node scripts/edge/ ./scripts/edge/
 USER node

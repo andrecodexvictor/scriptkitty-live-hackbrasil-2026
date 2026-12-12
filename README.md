@@ -80,6 +80,18 @@ The [Antigravity blueprint](docs/antigravity/README.md) maps the original specif
 
 See the [Hack Brasil submission sheet](docs/SUBMISSAO_HACK_BRASIL.md) for the form copy, the team video script, and the publication checklist.
 
+## Publicar no Coolify
+
+Para publicar a vitrine (`/`), o console interativo (`/console/`) e os endpoints MCP (`/mcp` e `/agent/mcp`) em porta única no Coolify com o gate anti-varredura em modo `OBSERVE`:
+
+1. Crie um recurso apontando para este repositório e selecione o **Build Pack** `Dockerfile`.
+2. Defina o arquivo de build como `/Dockerfile.live` e a porta exposta como `8080` (com `HOST=::`, pois o Alpine resolve `localhost` como IPv6).
+3. Configure os **Domínios** como `http://scriptkitty.live` e `http://www.scriptkitty.live` (use `http://`: o Nginx Proxy Manager termina o TLS na borda; configurar `https://` diretamente no Coolify causa loop de redirecionamento).
+4. Configure o **Healthcheck** em HTTP com host `127.0.0.1`, porta `8080` e caminho `/healthz`.
+5. Defina variáveis opcionais de OAuth remoto (`OAUTH_ISSUER`, `OAUTH_AUDIENCE`, `OAUTH_JWKS_URL`, `PUBLIC_BASE_URL`), Linear (`LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `LINEAR_REVIEW_STATE_ID`) e Slack (`SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`) somente no painel do Coolify — sem segredos no repositório.
+
+Veja o roteiro completo de operação, proxies confiáveis (`TRUSTED_PROXY_CIDRS` / `198.51.100.1`), CI de segurança e validação local em [`docs/final/COOLIFY.md`](docs/final/COOLIFY.md).
+
 ## 1. The Problem
 
 Modern engineering teams face two compounding security blind spots:

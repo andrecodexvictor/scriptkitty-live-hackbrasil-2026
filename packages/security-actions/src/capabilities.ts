@@ -28,6 +28,7 @@ import {
   type IntegrationsOptions,
   type TaskRecord,
 } from './tasks.js';
+import type { PlanLedger } from './plans.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -124,6 +125,8 @@ export interface CreateSecurityActionEngineOptions {
   gateInventoriesDir?: string;
   /** Linear and Slack credentials; without them both report NOT_CONFIGURED (see integrationsFromEnv). */
   integrations?: IntegrationsOptions;
+  /** Subscription plans per tenant. When set, remote access, monthly budget and integrations follow the plan. */
+  plans?: PlanLedger;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -353,7 +356,7 @@ const TasksSyncInputSchema = z
 
 const IntegrationStateSchema = z.enum(['CONFIGURED', 'NOT_CONFIGURED']);
 const NotifyOutcomeSchema = z.object({
-  state: z.enum(['NOT_CONFIGURED', 'SENT', 'ERROR', 'SKIPPED']),
+  state: z.enum(['NOT_CONFIGURED', 'SENT', 'ERROR', 'SKIPPED', 'PLAN_NOT_INCLUDED']),
   action: z.enum(['created', 'commented']).optional(),
   identifier: z.string().optional(),
   url: z.string().optional(),
@@ -920,7 +923,7 @@ export function createSecurityActionRuntime(
       idempotent: true,
       openWorld: false,
     },
-    async run() {
+    async run(_input, ctx) {
       const jevStatus: 'LIVE' | 'NOT_CONFIGURED' =
         options.jevProvider?.mode === 'LIVE' || options.typesafeClient
           ? 'LIVE'
@@ -980,6 +983,9 @@ export function createSecurityActionRuntime(
             actions: [...KALI_LAB_ACTION_IDS],
             externalExecution: false,
           },
+          plan: options.plans
+            ? { enforced: true, ...options.plans.usage(ctx.tenantId) }
+            : { enforced: false, mode: 'LAB' },
           taskIntegrations: {
             linear: tasks.linear.state,
             slack: tasks.slack.state,
@@ -1736,10 +1742,14 @@ export function createSecurityActionRuntime(
       try {
         const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
         const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
+        // Plans without integrations keep tasks local: nothing leaves for Linear or Slack.
+        const external = !options.plans || options.plans.integrationsAllowed(ctx.tenantId);
         for (const path of analysis.paths) {
           const ticket = ticketFromPath(path, analysis);
           const previous = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
-          const linearResult = await tasks.linear.upsert(ticket, previous ? `Encontrado de novo na análise ${analysis.analysisId}.` : undefined);
+          const linearResult = external
+            ? await tasks.linear.upsert(ticket, previous ? `Encontrado de novo na análise ${analysis.analysisId}.` : undefined)
+            : ({ state: 'PLAN_NOT_INCLUDED' } as const);
           const linear = linearResult.state === 'SENT'
             ? { identifier: linearResult.issue.identifier, url: linearResult.issue.url }
             : previous?.linear ?? null;
@@ -1755,16 +1765,18 @@ export function createSecurityActionRuntime(
           };
           const isNew = tasks.registry.put(ctx.tenantId, record);
           const urgent = record.severity === 'P0' || record.severity === 'P1';
-          const slackResult = isNew && urgent
-            ? await tasks.slack.notifyFinding(ticket, linear?.url)
-            : { state: 'SKIPPED' as const };
+          const slackResult = !external
+            ? { state: 'PLAN_NOT_INCLUDED' as const }
+            : isNew && urgent
+              ? await tasks.slack.notifyFinding(ticket, linear?.url)
+              : { state: 'SKIPPED' as const };
           synced.push({
             ...record,
             linearResult: linearResult.state === 'SENT'
               ? { state: 'SENT', action: linearResult.action, identifier: linearResult.issue.identifier, url: linearResult.issue.url }
               : linearResult.state === 'ERROR'
                 ? { state: 'ERROR', error: linearResult.error }
-                : { state: 'NOT_CONFIGURED' },
+                : { state: linearResult.state },
             slackResult,
           });
         }
@@ -1837,6 +1849,7 @@ export function createSecurityActionRuntime(
     defaultTimeoutMs: options.defaultTimeoutMs,
     defaultMaxCostUnits: options.defaultMaxCostUnits,
     onAuditEvent: options.onAuditEvent,
+    ...(options.plans ? { admit: (request) => options.plans!.admit(request) } : {}),
   });
 
   return {

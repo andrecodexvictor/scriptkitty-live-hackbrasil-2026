@@ -1,0 +1,327 @@
+{
+  "schema": "scriptkitty.scan-gate.receipt.v1",
+  "mode": "LAB",
+  "receipts": [
+    {
+      "appId": "lab-app",
+      "synthetic": false,
+      "targetMode": "SUSPECT",
+      "status": "VERIFIED_IN_LAB",
+      "specSha256": "03e6934a1f9f01df18aa3ae72f7a0617f2c2a21e6ec950a92e0395c5f6e473a3",
+      "merkleRoot": "846503c7303d454ea826ffaedd49f68b4698f983daaa7d8a8cc2022459254d0b",
+      "exemptPaths": [
+        "/api/health",
+        "/health"
+      ],
+      "decoys": 41,
+      "ladder": [
+        {
+          "level": 0,
+          "minScore": 0,
+          "bits": 14,
+          "passTtlSeconds": 43200,
+          "once": false
+        },
+        {
+          "level": 1,
+          "minScore": 3,
+          "bits": 18,
+          "passTtlSeconds": 7200,
+          "once": false
+        },
+        {
+          "level": 2,
+          "minScore": 8,
+          "bits": 21,
+          "passTtlSeconds": 1800,
+          "once": false
+        },
+        {
+          "level": 3,
+          "minScore": 15,
+          "bits": 24,
+          "passTtlSeconds": 300,
+          "once": false
+        },
+        {
+          "level": 4,
+          "minScore": 25,
+          "bits": 26,
+          "passTtlSeconds": 60,
+          "once": false
+        },
+        {
+          "level": 5,
+          "minScore": 40,
+          "bits": 28,
+          "passTtlSeconds": 60,
+          "once": true
+        }
+      ],
+      "profiles": [
+        {
+          "profile": "legitimate",
+          "requests": 18,
+          "statuses": {
+            "200": 18
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "other-tenant",
+          "requests": 18,
+          "statuses": {
+            "200": 18
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "crawler",
+          "requests": 6,
+          "statuses": {
+            "404": 6
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "scanner",
+          "requests": 49,
+          "statuses": {
+            "200": 3,
+            "403": 7,
+            "429": 39
+          },
+          "firstChallengeAtRequest": 4,
+          "restrictedAtRequest": 11,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "solver",
+          "requests": 5,
+          "statuses": {
+            "200": 1,
+            "404": 4
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 1
+        }
+      ],
+      "checks": [
+        {
+          "id": "scanner-challenged",
+          "passed": true
+        },
+        {
+          "id": "scanner-restricted",
+          "passed": true
+        },
+        {
+          "id": "scanner-contained",
+          "passed": true
+        },
+        {
+          "id": "decoys-served",
+          "passed": true
+        },
+        {
+          "id": "legitimate-unaffected",
+          "passed": true
+        },
+        {
+          "id": "tenant-isolated",
+          "passed": true
+        },
+        {
+          "id": "crawler-unaffected",
+          "passed": true
+        },
+        {
+          "id": "solution-accepted",
+          "passed": true
+        },
+        {
+          "id": "replay-rejected",
+          "passed": true
+        },
+        {
+          "id": "pass-bound-to-agent",
+          "passed": true
+        }
+      ],
+      "releaseDecision": "PENDING_HUMAN_APPROVAL"
+    },
+    {
+      "appId": "payments-portal",
+      "synthetic": true,
+      "targetMode": "SUSPECT",
+      "status": "VERIFIED_IN_LAB",
+      "specSha256": "18cbea23c7f3f5fedc932f2c59aa50d31ccbba1f2e1604246463efbb81b2ad5d",
+      "merkleRoot": "848b20f8e4c07328266e8b56927951b34ba5b6553df9677b43891cb3ce83bd7d",
+      "exemptPaths": [
+        "/api/webhooks/payments",
+        "/healthz"
+      ],
+      "decoys": 41,
+      "ladder": [
+        {
+          "level": 0,
+          "minScore": 0,
+          "bits": 14,
+          "passTtlSeconds": 43200,
+          "once": false
+        },
+        {
+          "level": 1,
+          "minScore": 3,
+          "bits": 18,
+          "passTtlSeconds": 7200,
+          "once": false
+        },
+        {
+          "level": 2,
+          "minScore": 8,
+          "bits": 21,
+          "passTtlSeconds": 1800,
+          "once": false
+        },
+        {
+          "level": 3,
+          "minScore": 15,
+          "bits": 24,
+          "passTtlSeconds": 300,
+          "once": false
+        },
+        {
+          "level": 4,
+          "minScore": 25,
+          "bits": 26,
+          "passTtlSeconds": 60,
+          "once": false
+        },
+        {
+          "level": 5,
+          "minScore": 40,
+          "bits": 28,
+          "passTtlSeconds": 60,
+          "once": true
+        }
+      ],
+      "profiles": [
+        {
+          "profile": "legitimate",
+          "requests": 18,
+          "statuses": {
+            "200": 18
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "other-tenant",
+          "requests": 18,
+          "statuses": {
+            "200": 18
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "crawler",
+          "requests": 10,
+          "statuses": {
+            "200": 4,
+            "404": 6
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "scanner",
+          "requests": 49,
+          "statuses": {
+            "200": 3,
+            "403": 7,
+            "429": 39
+          },
+          "firstChallengeAtRequest": 4,
+          "restrictedAtRequest": 11,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 0
+        },
+        {
+          "profile": "solver",
+          "requests": 5,
+          "statuses": {
+            "200": 1,
+            "404": 4
+          },
+          "firstChallengeAtRequest": null,
+          "restrictedAtRequest": null,
+          "successesAfterRestriction": 0,
+          "solvedChallenges": 1
+        }
+      ],
+      "checks": [
+        {
+          "id": "scanner-challenged",
+          "passed": true
+        },
+        {
+          "id": "scanner-restricted",
+          "passed": true
+        },
+        {
+          "id": "scanner-contained",
+          "passed": true
+        },
+        {
+          "id": "decoys-served",
+          "passed": true
+        },
+        {
+          "id": "legitimate-unaffected",
+          "passed": true
+        },
+        {
+          "id": "tenant-isolated",
+          "passed": true
+        },
+        {
+          "id": "crawler-unaffected",
+          "passed": true
+        },
+        {
+          "id": "solution-accepted",
+          "passed": true
+        },
+        {
+          "id": "replay-rejected",
+          "passed": true
+        },
+        {
+          "id": "pass-bound-to-agent",
+          "passed": true
+        }
+      ],
+      "releaseDecision": "PENDING_HUMAN_APPROVAL"
+    }
+  ]
+}

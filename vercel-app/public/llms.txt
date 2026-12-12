@@ -1,17 +1,52 @@
 # ScriptKitty Live
 
-> Verificação de permissões de agentes e ferramentas MCP para equipes de engenharia e segurança. PatchCat coordena a revisão e ChainBreak calcula os caminhos de acesso no laboratório.
+> O ScriptKitty Live ajuda pequenas empresas e vibe coders a encontrar falhas de segurança sem contratar um pentest: mostra num desenho por onde um invasor chegaria aos dados e sugere a correção, que você aprova antes.
 
-O caso público usa pagamentos sintéticos. A avaliação consultiva é simulada. Nenhum resultado demonstra exploração, aprovação de release ou proteção de um ambiente de produção.
+ScriptKitty Live helps small businesses and vibe coders find security gaps without hiring a pentester: it draws the path an attacker would take to their data and suggests the fix, which you approve first.
+
+## Para quem é
+
+- **Pequenas empresas.** Sem equipe de segurança e sem verba para pentest todo mês. Você recebe um alerta claro e a correção pronta para revisar.
+- **Vibe coders.** Você cria apps com ajuda de IA e quer publicar sem deixar a porta aberta. O PatchCat revisa o que o seu app e o seu agente podem acessar.
+- **Times de produto.** Quem publica mudanças toda semana e quer conferir cada nova permissão antes de ir para o ar.
+
+## Como funciona
+
+1. **Conecte o projeto ou o seu agente.** Ligue o PatchCat, o assistente do ScriptKitty, ao seu projeto ou à IA que você já usa, como ChatGPT, Claude ou Cursor.
+2. **Veja o caminho do invasor.** O PatchCat mostra num desenho por onde alguém mal-intencionado chegaria aos seus dados, e explica o problema em português claro.
+3. **Aprove a correção.** Ele sugere a correção mínima, confere que nada parou de funcionar e espera você aprovar. Nada muda sozinho.
+
+Hoje o produto roda em modo laboratório (LAB), com dados sintéticos, e toda correção exige aprovação humana. O resultado prova um caminho no modelo de permissões, não uma invasão executada. Não substitui um pentest completo.
+
+## Planos
+
+- **Comunidade:** Grátis, código aberto. Roda no seu computador, em modo laboratório; 1 projeto; Sem integrações com outras ferramentas.
+- **Time:** R$ 490, por mês. Até 5 projetos; Confere a segurança a cada mudança no código; Avisos no Slack e tarefas no Linear; Funciona dentro do ChatGPT e do Claude; Proteção contra robôs que varrem seu site, em 3 apps; 2.000 análises por mês; Histórico de 90 dias.
+- **Empresa:** R$ 1.990, por mês. Até 25 projetos; Login com a conta da empresa (SSO); Proteção contra varredura em todos os apps; Evidências prontas para auditoria (LGPD, SOC 2); 1 ano de histórico; Suporte em horário comercial.
+- **Enterprise:** Sob contrato, a partir de R$ 8.000 por mês. Instalação na nuvem da sua empresa; Integração com a sua central de monitoramento (SIEM); Nível de serviço garantido em contrato (SLA); Suporte dedicado.
+
+No plano anual, 2 meses saem grátis. Preços de lançamento, sujeitos a ajuste.
+
+## Páginas
+
+- [Página inicial](/): o que é, para quem, como funciona, planos e perguntas frequentes.
+- [Como o ScriptKitty funciona](/como-funciona/): Em 3 passos: conecte o projeto ou o agente, veja num desenho por onde um invasor chegaria aos dados e aprove a correção mínima, conferida antes.
+- [Planos e preços](/precos/): Comece grátis com o ScriptKitty Live no seu computador. Planos Time (R$ 490/mês, 14 dias grátis), Empresa (R$ 1.990/mês) e Enterprise sob contrato.
+- [Segurança e limites](/seguranca/): Como o ScriptKitty Live protege você: nada muda sem aprovação, modo laboratório com dados sintéticos, falha fechada e papéis separados. E o que ele não faz.
+- [Gate anti-varredura](/gate-anti-varredura/): O gate anti-varredura do PatchCat desafia e contém robôs que varrem o seu site atrás de falhas, sem atrapalhar clientes legítimos nem buscadores.
+- [Evidências](/evidencias/): Cada promessa do ScriptKitty Live com a prova pública no repositório e o estado real: verificado em laboratório, simulado ou pendente.
+- [Conectar o PatchCat ao seu assistente](/conectar/): Passo a passo para usar o PatchCat no Claude (claude.ai, Desktop e Claude Code), no ChatGPT em modo desenvolvedor, no Cursor e no VS Code via MCP.
+- [Desafio Hack Brasil 2026](/desafio/): Como o ScriptKitty Live atende a cada critério da final do Hack Brasil 2026, com o link da evidência pública e o estado de cada item.
+- [English home](/en/): ScriptKitty Live helps small businesses and vibe coders find security gaps without hiring a pentester: it draws the path an attacker would take to their data and suggests the fix, which you approve first.
 
 ## Leitura
 
-- [Visão do produto em Markdown](/index.md) — problema, fluxo, resultados e limites.
-- [Guia completo para agentes](/llms-full.txt) — ferramentas, escopos, evidências e integração local.
-- [Demonstração](/) — página e exemplo interativo na versão com servidor.
-- [Legendas em português](/demo/scriptkitty-runtime.vtt) — texto da apresentação do produto.
+- [Visão do produto em Markdown](/index.md): versão em texto da página inicial e resumo técnico.
+- [Guia completo para agentes](/llms-full.txt): conteúdo de todas as páginas, ferramentas MCP, escopos e evidências.
+- [Mapa do site](/sitemap.xml): todas as páginas em PT e EN.
+- [Legendas em português](/demo/scriptkitty-runtime.vtt): texto do vídeo de demonstração.
 
 ## Optional
 
-- [Código público](https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026) — confira a revisão disponível antes de atribuir funcionalidades a um deploy.
-- [Vídeo de laboratório](/demo/scriptkitty-runtime.mp4) — fluxo web, CLI, MCP e contenção temporária.
+- [Código público](https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026): confira a revisão disponível antes de atribuir funcionalidades a um deploy.
+- [Vídeo de laboratório](/demo/scriptkitty-runtime.mp4): fluxo web, CLI, MCP e contenção temporária.

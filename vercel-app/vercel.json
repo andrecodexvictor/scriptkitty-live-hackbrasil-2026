@@ -6,10 +6,142 @@
   "git": {
     "deploymentEnabled": false
   },
+  "cleanUrls": false,
+  "redirects": [
+    {
+      "source": "/como-funciona",
+      "destination": "/como-funciona/",
+      "permanent": true
+    },
+    {
+      "source": "/precos",
+      "destination": "/precos/",
+      "permanent": true
+    },
+    {
+      "source": "/seguranca",
+      "destination": "/seguranca/",
+      "permanent": true
+    },
+    {
+      "source": "/gate-anti-varredura",
+      "destination": "/gate-anti-varredura/",
+      "permanent": true
+    },
+    {
+      "source": "/evidencias",
+      "destination": "/evidencias/",
+      "permanent": true
+    },
+    {
+      "source": "/conectar",
+      "destination": "/conectar/",
+      "permanent": true
+    },
+    {
+      "source": "/desafio",
+      "destination": "/desafio/",
+      "permanent": true
+    },
+    {
+      "source": "/en",
+      "destination": "/en/",
+      "permanent": true
+    },
+    {
+      "source": "/en/how-it-works",
+      "destination": "/en/how-it-works/",
+      "permanent": true
+    },
+    {
+      "source": "/en/pricing",
+      "destination": "/en/pricing/",
+      "permanent": true
+    },
+    {
+      "source": "/en/security",
+      "destination": "/en/security/",
+      "permanent": true
+    },
+    {
+      "source": "/en/anti-scan-gate",
+      "destination": "/en/anti-scan-gate/",
+      "permanent": true
+    },
+    {
+      "source": "/en/evidence",
+      "destination": "/en/evidence/",
+      "permanent": true
+    },
+    {
+      "source": "/en/connect",
+      "destination": "/en/connect/",
+      "permanent": true
+    },
+    {
+      "source": "/en/challenge",
+      "destination": "/en/challenge/",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!(?:api|mcp|agent|console|__pow)(?:/|$))(?!(?:en/)?(?:como-funciona|precos|seguranca|gate-anti-varredura|evidencias|conectar|desafio|how-it-works|pricing|security|anti-scan-gate|evidence|connect|challenge)(?:/|$))(?!.*\\.[A-Za-z0-9]+$).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/(llms|llms-full)\\.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ]
 }

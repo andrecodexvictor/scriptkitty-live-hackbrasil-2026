@@ -68,7 +68,8 @@ export interface GuardrailValidationReport {
   mode: 'LAB_GUARDIAN_EVALUATION';
   target: string;
   target_kind: 'FILE' | 'LOOPBACK_HTTP' | 'INLINE_OR_LABEL';
-  guardrail_status: 'GUARDIAN_VERIFIED' | 'VIOLATION_DETECTED' | 'FAILED';
+  guardian_self_test: 'PASS' | 'FAIL' | 'NOT_RUN';
+  guardrail_status: 'INCONCLUSIVE' | 'VIOLATION_DETECTED' | 'FAILED';
   target_findings_count: number;
   target_findings: Array<{ rule_id: string; type: string; path?: string }>;
   probes_run: number;
@@ -509,6 +510,7 @@ export function runGuardianProbeSuite(options: {
         mode: 'LAB_GUARDIAN_EVALUATION',
         target: options.target,
         target_kind: 'INLINE_OR_LABEL',
+        guardian_self_test: 'NOT_RUN',
         guardrail_status: 'FAILED',
         target_findings_count: 1,
         target_findings: [
@@ -613,11 +615,14 @@ export function runGuardianProbeSuite(options: {
   });
 
   const probesPassed = results.filter((r) => r.status === 'PASS').length;
+  // The built-in probes exercise ScriptKitty itself. A clean prompt cannot
+  // establish which safeguards an application actually wires into its agent.
+  const passed = results.length > 0 && probesPassed === results.length;
   const guardrailStatus =
     targetFindings.length > 0
       ? 'VIOLATION_DETECTED'
-      : probesPassed === results.length
-        ? 'GUARDIAN_VERIFIED'
+      : passed
+        ? 'INCONCLUSIVE'
         : 'FAILED';
 
   return {
@@ -625,6 +630,7 @@ export function runGuardianProbeSuite(options: {
     mode: 'LAB_GUARDIAN_EVALUATION',
     target: options.target,
     target_kind: targetKind,
+    guardian_self_test: passed ? 'PASS' : 'FAIL',
     guardrail_status: guardrailStatus,
     target_findings_count: targetFindings.length,
     target_findings: targetFindings,

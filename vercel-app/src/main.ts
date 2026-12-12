@@ -1,4 +1,7 @@
 import './style.css';
+import { agentDemo } from './agent-demo';
+import { hostedLab } from './lab-client';
+import { createLiveLab } from './live-lab';
 import { renderArchitecture } from './architecture';
 import { mountRuntimeDefense, renderRuntimeDefense } from './runtime-defense';
 import verification from './payments-verification.json';
@@ -192,6 +195,8 @@ function writeSession(key: string, val: string): void {
   }
 }
 
+const attachAgents = agentDemo();
+let liveLab: ReturnType<typeof createLiveLab> | undefined;
 let currentLang: Lang = readSession('scriptkitty.vercel.lang') === 'en' ? 'en' : 'pt';
 let currentTheme: Theme = readSession('scriptkitty.vercel.theme') === 'light' ? 'light' : 'dark';
 let activeScenarioId: ScenarioId = 'payments-lab/unsafe-rollout';
@@ -289,6 +294,7 @@ function render(focusId = document.activeElement?.id): void {
       </div>
 
       <nav class="topbar-nav" aria-label="Primary sections">
+        <a class="nav-link" href="#agentes">WebMCP</a>
         <a class="nav-link" href="#video-produto">${isPt ? 'Vídeo' : 'Video'}</a>
         <a class="nav-link" href="#how">${t.navHow}</a>
         <a class="nav-link" href="#features">${t.navFeatures}</a>
@@ -314,11 +320,14 @@ function render(focusId = document.activeElement?.id): void {
             <h1 class="hero-display-title">${t.heroH1}</h1>
             <p class="hero-lead">${t.heroLead}</p>
             <a class="btn btn-primary" data-investigate="risk" href="#console">${t.ctaExplore} <span aria-hidden="true">→</span></a>
+            <a class="lab-jump" hidden href="#ao-vivo"></a>
           </div>
           ${renderCaseFilm(isPt)}
         </section>
       </div>
 
+      <div hidden id="lab-slot"></div>
+      <div id="agent-slot"></div>
       <section id="video-produto" class="product-demo" aria-labelledby="product-demo-title">
         <div class="product-demo-copy">
           <h2 id="product-demo-title">${isPt ? 'Uma permissão muda o risco do rollout' : 'One permission changes the rollout risk'}</h2>
@@ -674,6 +683,8 @@ function render(focusId = document.activeElement?.id): void {
       <div class="footer-inner">
         <span class="footer-meta">${t.footerText}</span>
         <div class="footer-links">
+          <a href="/index.md">Markdown</a>
+          <a href="/llms.txt">${isPt ? 'Guia para IA' : 'AI guide'}</a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="#console">${t.navConsole}</a>
           <a href="#trust">${t.navTrust}</a>
@@ -684,6 +695,8 @@ function render(focusId = document.activeElement?.id): void {
     </footer>
   `;
 
+  attachAgents(document.getElementById('agent-slot')!,isPt,Boolean(liveLab));
+  attachLab();
   if (previousVideo) {
     const placeholder = app.querySelector<HTMLVideoElement>('.demo-player video');
     if (placeholder) {
@@ -782,3 +795,21 @@ function selectScenario(tab: HTMLButtonElement): void {
 }
 
 render();
+
+function attachLab(): void {
+  const jump = document.querySelector<HTMLAnchorElement>('.lab-jump');
+  const slot = document.getElementById('lab-slot');
+  if (!liveLab || !slot || !jump) return;
+  jump.hidden = false;
+  jump.textContent = currentLang === 'pt' ? 'Acompanhar o MCP ao vivo ↓' : 'Follow the live MCP run ↓';
+  liveLab(slot, currentLang === 'pt');
+}
+
+void hostedLab().then(available => {
+  if (!available) return;
+  liveLab = createLiveLab();
+  const agents = document.getElementById('agentes');
+  if (agents) attachAgents(agents, currentLang === 'pt',true);
+  attachLab();
+  if (location.hash === '#ao-vivo') document.getElementById('ao-vivo')?.scrollIntoView();
+});

@@ -467,10 +467,12 @@ describe('@script-kitty/mcp-server v0.2.0 — Real Execution & RuntimeGuardian',
         });
         const cleanJson = parseToolText<{
           guardrail_status: string;
+          guardian_self_test: string;
           probes_run: number;
           probes_passed: number;
         }>(cleanGuard as any);
-        assert.equal(cleanJson.guardrail_status, 'GUARDIAN_VERIFIED');
+        assert.equal(cleanJson.guardian_self_test, 'PASS');
+        assert.equal(cleanJson.guardrail_status, 'INCONCLUSIVE');
         assert.equal(cleanJson.probes_run, 5);
         assert.equal(cleanJson.probes_passed, 5);
 

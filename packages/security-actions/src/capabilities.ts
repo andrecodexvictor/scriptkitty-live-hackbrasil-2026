@@ -15,7 +15,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import { z } from 'zod/v3';
+import { repositoryReview } from './repository-review.js';
+import { incidentTools } from './incident-tools.js';
 import {
   planScanGate,
   verifyScanGate,
@@ -46,6 +48,7 @@ import {
   verifyAnalysisMerkleBundle,
 } from '../../evidence/dist/index.js';
 import {
+  type DefenseMemory,
   CompanyBrainStore,
   CompanyContextError,
   TenantIsolationError,
@@ -119,6 +122,9 @@ export interface CreateSecurityActionEngineOptions {
   name?: string;
   version?: string;
   store?: CompanyBrainStore;
+  defenseMemory?: DefenseMemory;
+  repositoryRoot?: string;
+  publicDemo?: boolean;
   dbPath?: string;
   fixturesDir?: string;
   /** Directory with the anti-scan gate route inventories (defaults to fixtures/gate-lab). */
@@ -510,6 +516,12 @@ export interface SecurityActionRuntime {
 export function createSecurityActionRuntime(
   options: CreateSecurityActionEngineOptions = {}
 ): SecurityActionRuntime {
+  if (options.publicDemo && (options.defenseMemory || options.repositoryRoot)) {
+    throw new Error('Private tools cannot be registered in the public demo');
+  }
+  const repository = options.repositoryRoot && options.defenseMemory
+    ? [repositoryReview(options.repositoryRoot, options.defenseMemory.policy.tenantId)]
+    : [];
   const ownsStore = options.store === undefined;
   const store =
     options.store ??
@@ -705,7 +717,7 @@ export function createSecurityActionRuntime(
     title: 'JEV-as-a-Judge Advisory Evaluate',
     description:
       'Evaluates a persisted LAB analysis via deterministic pre-validations, sanitized TypeSafe JEV inference (or explicit offline mock), escalation policy, and deterministic risk checks.',
-    inputSchema: JudgeEvaluateInputSchema,
+    inputSchema: options.publicDemo ? JudgeEvaluateInputSchema.omit({ model: true }) : JudgeEvaluateInputSchema,
     outputSchema: JudgeEvaluateOutputSchema,
     access: {
       requiredScopes: ['security:judge'],
@@ -744,7 +756,7 @@ export function createSecurityActionRuntime(
           escalationPolicy: options.escalationPolicy,
           provider: options.jevProvider,
           client: options.typesafeClient,
-          model: input.model,
+          model: 'model' in input && typeof input.model === 'string' ? input.model : undefined,
           signal: ctx.signal,
           timeoutMs: ctx.budgetRemainingMs,
           now: nowFn(),
@@ -1770,24 +1782,21 @@ export function createSecurityActionRuntime(
     },
   });
 
+  // Register only the capabilities used by the selected transport.
+  const policyTools = [analyzeCapability, getCapability, evidenceGetCapability, remediationSpecCapability];
+  const labTools = [analyzeCapability, getCapability, judgeEvaluateCapability, remediationSpecCapability,
+    statusCapability, auditStartCapability, auditGetCapability, evidenceGetCapability];
+  const catalog = options.defenseMemory
+    ? [...policyTools, ...incidentTools(options.defenseMemory), ...repository]
+    : options.publicDemo ? labTools : [
+        ...labTools, gatePlanCapability, gateVerifyCapability, tasksSyncCapability, tasksListCapability,
+        ...kaliLabCapabilities,
+      ];
+
   const engine = createEngine({
     name: engineName,
     version: engineVersion,
-    capabilities: [
-      analyzeCapability,
-      getCapability,
-      judgeEvaluateCapability,
-      remediationSpecCapability,
-      statusCapability,
-      auditStartCapability,
-      auditGetCapability,
-      evidenceGetCapability,
-      gatePlanCapability,
-      gateVerifyCapability,
-      tasksSyncCapability,
-      tasksListCapability,
-      ...kaliLabCapabilities,
-    ],
+    capabilities: catalog,
     defaultTimeoutMs: options.defaultTimeoutMs,
     defaultMaxCostUnits: options.defaultMaxCostUnits,
     onAuditEvent: options.onAuditEvent,

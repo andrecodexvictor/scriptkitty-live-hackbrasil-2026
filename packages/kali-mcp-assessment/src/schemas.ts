@@ -4,7 +4,7 @@
  * payload safety firewall, and Zod validation schemas for @script-kitty/kali-mcp-assessment.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 /**
  * Operational classification locked strictly to LAB_SANDBOX_ONLY.

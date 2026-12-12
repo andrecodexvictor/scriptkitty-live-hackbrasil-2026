@@ -4,7 +4,7 @@
  * @script-kitty/contracts (ScriptKitty 2.0).
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 // 1. Common Types and Schemas
 export * from './common.js';

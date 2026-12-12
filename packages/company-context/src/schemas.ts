@@ -5,7 +5,7 @@
  */
 
 import * as crypto from 'node:crypto';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 // ============================================================================
 // 1. DETERMINISTIC HASHING & COMMON HELPERS

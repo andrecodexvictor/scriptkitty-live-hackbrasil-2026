@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { sha256 } from '../../company-context/dist/index.js';
 import type { JevProvider } from '../../jev-judge/dist/index.js';
 import { KaliLabRunStore } from '../../kali-mcp-assessment/dist/lab-runner.js';

@@ -24,6 +24,20 @@
 
 ---
 
+## WebMCP and the private defense hub
+
+The [hosted LAB guide](docs/WEBMCP_E_HUB.md) covers the live landing page, the browser console at `/console/`, and the remote Streamable HTTP endpoint at `/agent/mcp`. The public catalog exposes eight synthetic payments tools. Browser-native WebMCP registration depends on browser support. The static Vercel build shows a recorded example.
+
+The [audit coverage review](docs/REVISAO_MCP_E_GUARDRAILS.md) separates local repository checks, agent guardrail self-tests, and hosted policy verification. The private hub uses separate credentials and a persistent incident journal. Run `npm run demo:hub` after the workspace build to verify recovery with embedded PostgreSQL.
+
+## Local audit and AI readers
+
+Run `npm ci` and `npm --prefix vercel-app ci` with Node 24. Use `npm run audit:local` in this trusted checkout to build the hosted console, compare the recorded results, and test the selected control suites. Use `npm run audit:skills` after compiling the workspaces to check skill routing and the 24 domain mappings.
+
+For another authorized checkout, use `npm run audit:repo -- /absolute/path/to/repository`. The [private HTTP connector](docs/CONECTOR_PRIVADO_E_MODELO_COMERCIAL.md) reports committed Git metadata without executing the target's scripts. See the [local audit report](docs/AUDITORIA_LOCAL.md) for the checks and their limits.
+
+The [reader index](vercel-app/public/llms.txt), [full agent guide](vercel-app/public/llms-full.txt), and [Markdown overview](vercel-app/public/index.md) ship with the landing page. Set `SITE_ORIGIN` to the public HTTPS origin at build time for canonical URLs and a sitemap.
+
 ## Run the submission demo
 
 Use Node.js 24 from the repository root.
@@ -65,6 +79,18 @@ The [ScriptKitty domain skills](skills/README.md) cover 24 review domains, four 
 The [Antigravity blueprint](docs/antigravity/README.md) maps the original specification to the current implementation and the acceptance evidence.
 
 See the [Hack Brasil submission sheet](docs/SUBMISSAO_HACK_BRASIL.md) for the form copy, the team video script, and the publication checklist.
+
+## Publicar no Coolify
+
+Para publicar a vitrine (`/`), o console interativo (`/console/`) e os endpoints MCP (`/mcp` e `/agent/mcp`) em porta única no Coolify com o gate anti-varredura em modo `OBSERVE`:
+
+1. Crie um recurso apontando para este repositório e selecione o **Build Pack** `Dockerfile`.
+2. Defina o arquivo de build como `/Dockerfile.live` e a porta exposta como `8080` (com `HOST=::`, pois o Alpine resolve `localhost` como IPv6).
+3. Configure os **Domínios** como `http://scriptkitty.live` e `http://www.scriptkitty.live` (use `http://`: o Nginx Proxy Manager termina o TLS na borda; configurar `https://` diretamente no Coolify causa loop de redirecionamento).
+4. Configure o **Healthcheck** em HTTP com host `127.0.0.1`, porta `8080` e caminho `/healthz`.
+5. Para habilitar OAuth no MCP, configure `OAUTH_ISSUER`, `OAUTH_AUDIENCE`, `OAUTH_JWKS_URL` e `OAUTH_TENANT_PLANS`. O LAB mantém Linear e Slack desligados.
+
+Veja o [guia de configuração e testes do Coolify](docs/final/COOLIFY.md).
 
 ## 1. The Problem
 
@@ -266,6 +292,7 @@ See [`docs/SECURITY_BOUNDARIES.md`](docs/SECURITY_BOUNDARIES.md) for the complet
 | [`PROVENANCE.md`](PROVENANCE.md) | Transparent pre-event (`2026-07-25`) vs. Hack Brasil 2026 engineering split, MIT & third-party license audit, and human-approved export runbook |
 | [`docs/SUBMISSION_PACK.md`](docs/SUBMISSION_PACK.md) | Copy-paste Hack Brasil 2026 portal texts (PT-BR & EN), `<= 180s` 4-person team video script, and Human Approval Checklist |
 | [`evidence/DEMO_RUNBOOK.md`](evidence/DEMO_RUNBOOK.md) | Exact cold-start reproduction commands (`npm run demo:live`, `start-live-demo.mjs --check`, `npm run gates`) |
+| [`SECURITY.md`](SECURITY.md) | Responsible reporting and security review rules for maintainers and AI agents |
 | [`AGENTS.md`](AGENTS.md) | Engineering, fail-closed security, UI/copy discipline, and Windows PowerShell 5.1 verification invariants |
 | [`docs/SECURITY_BOUNDARIES.md`](docs/SECURITY_BOUNDARIES.md) | Canonical six-boundary Zero-Trust and fail-closed specification |
 | [`LICENSE`](LICENSE) & [`NOTICE.md`](NOTICE.md) | MIT License and third-party open-source / ecosystem provenance notices |

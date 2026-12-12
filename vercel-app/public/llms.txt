@@ -1,0 +1,17 @@
+# ScriptKitty Live
+
+> Verificação de permissões de agentes e ferramentas MCP para equipes de engenharia e segurança. PatchCat coordena a revisão e ChainBreak calcula os caminhos de acesso no laboratório.
+
+O caso público usa pagamentos sintéticos. A avaliação consultiva é simulada. Nenhum resultado demonstra exploração, aprovação de release ou proteção de um ambiente de produção.
+
+## Leitura
+
+- [Visão do produto em Markdown](/index.md) — problema, fluxo, resultados e limites.
+- [Guia completo para agentes](/llms-full.txt) — ferramentas, escopos, evidências e integração local.
+- [Demonstração](/) — página e exemplo interativo na versão com servidor.
+- [Legendas em português](/demo/scriptkitty-runtime.vtt) — texto da apresentação do produto.
+
+## Optional
+
+- [Código público](https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026) — confira a revisão disponível antes de atribuir funcionalidades a um deploy.
+- [Vídeo de laboratório](/demo/scriptkitty-runtime.mp4) — fluxo web, CLI, MCP e contenção temporária.

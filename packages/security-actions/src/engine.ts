@@ -6,7 +6,7 @@
  */
 
 import * as crypto from 'node:crypto';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 export type ActionEngineErrorCode =
   | 'CAPABILITY_NOT_FOUND'

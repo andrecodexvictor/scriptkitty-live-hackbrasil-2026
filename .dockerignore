@@ -35,12 +35,12 @@ extracted_artifacts
 artifacts.zip
 internal_lab
 packages/agent_runtime/script_kitty_agent/lab
-vercel-app
 assets
 
 # Documentation & tests not required inside production runtime container
 docs
 *.md
+!vercel-app/public/index.md
 **/tests
 **/*.test.*
 

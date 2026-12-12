@@ -15,7 +15,7 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import {
   ActionEngineError,
   AuthPrincipalSchema,

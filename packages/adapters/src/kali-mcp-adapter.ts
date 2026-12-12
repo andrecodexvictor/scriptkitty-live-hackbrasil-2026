@@ -8,7 +8,7 @@
  * full @script-kitty/runtime-guardian interception, and @script-kitty/quality-gate SoD enforcement.
  */
 
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 import {
   type SecurityFinding,

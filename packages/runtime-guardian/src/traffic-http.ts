@@ -16,13 +16,29 @@ export interface TrafficHttpOptions {
 
 const DECOY_BODY = JSON.stringify({ service: 'inventory', entries: [] });
 
-export function protectRuntimeHttp(options: TrafficHttpOptions): (request: IncomingMessage, response: ServerResponse) => void {
-  if (!/^\/[a-z0-9/_-]+$/.test(options.decoyPath) || options.decoyPath.startsWith('//')) {
-    throw new Error('The decoy must be a reserved application path.');
-  }
+export function reservedPath(path: string) {
+  if (!/^\/(?!\/)[a-z0-9/_-]+$/.test(path)) throw new Error('Invalid decoy route');
+  return (req: IncomingMessage) => req.url?.split('?')[0] === path;
+}
 
+export function serveTrafficDecision(req: IncomingMessage, res: ServerResponse, reserved: boolean,
+  verdict: Pick<TrafficDecision, 'action' | 'retryAfterSeconds'>) {
+  if (verdict.action === 'BLOCK') {
+    if (!verdict.retryAfterSeconds) throw new Error('Missing block duration');
+    res.writeHead(429, { 'Cache-Control': 'no-store', 'Retry-After': verdict.retryAfterSeconds }).end();
+    return true;
+  }
+  if (!reserved) return false;
+  const show = verdict.action === 'DECOY' && (req.method === 'GET' || req.method === 'HEAD');
+  res.writeHead(show ? 200 : 404, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
+  res.end(show && req.method === 'GET' ? DECOY_BODY : undefined);
+  return true;
+}
+
+export function protectRuntimeHttp(options: TrafficHttpOptions): (request: IncomingMessage, response: ServerResponse) => void {
+  const match = reservedPath(options.decoyPath);
   return (request, response) => {
-    const decoyRoute = request.url?.split('?', 1)[0] === options.decoyPath;
+    const decoyRoute = match(request);
     const servesDecoy = decoyRoute && (request.method === 'GET' || request.method === 'HEAD');
     let identity: TrustedTrafficIdentity | undefined;
     try {
@@ -35,19 +51,7 @@ export function protectRuntimeHttp(options: TrafficHttpOptions): (request: Incom
     const decision = options.guard.inspect(identity, servesDecoy);
     if (decision.recommendedAction !== 'PASS' || decision.atCapacity) options.onDecision?.(decision);
 
-    if (decision.action === 'BLOCK' && decision.retryAfterSeconds !== undefined) {
-      response.writeHead(429, { 'Retry-After': decision.retryAfterSeconds, 'Cache-Control': 'no-store' }).end();
-      return;
-    }
-    if (decoyRoute) {
-      const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-      if (decision.action !== 'DECOY') {
-        response.writeHead(404, headers).end();
-        return;
-      }
-      response.writeHead(200, headers).end(request.method === 'HEAD' ? undefined : DECOY_BODY);
-      return;
-    }
+    if (serveTrafficDecision(request,response,decoyRoute,decision)) return;
 
     options.handleApplication(request, response, {
       recordPolicyDenial() {

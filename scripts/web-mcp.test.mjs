@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { agentCatalog } from './edge/agent-catalog.mjs';
 import { startPublicDemo } from './serve-public-demo.mjs';
 
 for (const route of ['/mcp', '/agent/mcp']) {
@@ -74,3 +75,40 @@ async function verifyCatalog(route) {
     await demo.close();
   }
 }
+
+test('normal SDK reconnections do not raise suspicion when SSE is unavailable', async (t) => {
+  const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0 });
+  t.after(demo.close);
+  const origin = 'http://127.0.0.1:' + demo.port;
+  for (const route of ['/mcp', '/agent/mcp', '/mcp', '/agent/mcp', '/mcp']) {
+    const client = new Client({ name: 'reconnect-test', version: '1.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(route, origin));
+    try {
+      await client.connect(transport);
+      assert.equal((await client.listTools()).tools.length, 8);
+      await transport.terminateSession();
+    } finally {
+      await client.close();
+    }
+  }
+  const state = await (await fetch(origin + '/__pow/whoami')).json();
+  assert.equal(state.score, 0);
+});
+
+test('neither public catalog inherits new internal tools', () => {
+  const ids = ['security.status', 'security.chainbreak.analyze', 'security.chainbreak.get',
+    'security.judge.evaluate', 'security.remediation.spec', 'security.evidence.get',
+    'security.audit.start', 'security.audit.get', 'security.tasks.sync', 'repository.audit'];
+  const engine = {
+    list: () => ids.map((id) => ({ id })),
+    invoke: (name) => name,
+  };
+  for (const portable of [false, true]) {
+    const catalog = agentCatalog(engine, { portable });
+    assert.equal(catalog.list().length, 8);
+    assert.equal(catalog.invoke(portable ? 'scriptkitty_status' : 'security.status'), 'security.status');
+    for (const name of ['security.tasks.sync', 'scriptkitty_tasks_sync', 'repository.audit']) {
+      assert.throws(() => catalog.invoke(name), /Unknown public tool/);
+    }
+  }
+});

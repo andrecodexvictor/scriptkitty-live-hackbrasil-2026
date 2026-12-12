@@ -292,6 +292,7 @@ See [`docs/SECURITY_BOUNDARIES.md`](docs/SECURITY_BOUNDARIES.md) for the complet
 | [`PROVENANCE.md`](PROVENANCE.md) | Transparent pre-event (`2026-07-25`) vs. Hack Brasil 2026 engineering split, MIT & third-party license audit, and human-approved export runbook |
 | [`docs/SUBMISSION_PACK.md`](docs/SUBMISSION_PACK.md) | Copy-paste Hack Brasil 2026 portal texts (PT-BR & EN), `<= 180s` 4-person team video script, and Human Approval Checklist |
 | [`evidence/DEMO_RUNBOOK.md`](evidence/DEMO_RUNBOOK.md) | Exact cold-start reproduction commands (`npm run demo:live`, `start-live-demo.mjs --check`, `npm run gates`) |
+| [`SECURITY.md`](SECURITY.md) | Responsible reporting and security review rules for maintainers and AI agents |
 | [`AGENTS.md`](AGENTS.md) | Engineering, fail-closed security, UI/copy discipline, and Windows PowerShell 5.1 verification invariants |
 | [`docs/SECURITY_BOUNDARIES.md`](docs/SECURITY_BOUNDARIES.md) | Canonical six-boundary Zero-Trust and fail-closed specification |
 | [`LICENSE`](LICENSE) & [`NOTICE.md`](NOTICE.md) | MIT License and third-party open-source / ecosystem provenance notices |

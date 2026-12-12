@@ -23,19 +23,19 @@ const guides = new Map([
   ['security.audit.get', 'Read the synthetic audit using auditId or analysisId.'],
 ]);
 
-export function agentCatalog(engine) {
+export function agentCatalog(engine, { portable = true } = {}) {
   const names = new Map();
   const catalog = engine
     .list()
     .filter((tool) => guides.has(tool.id))
     .map((tool) => {
-      const id = 'scriptkitty_' + tool.id.slice('security.'.length).replaceAll('.', '_');
+      const id = portable ? 'scriptkitty_' + tool.id.slice('security.'.length).replaceAll('.', '_') : tool.id;
       names.set(id, tool.id);
-      return { ...tool, id, description: guides.get(tool.id) };
+      return portable ? { ...tool, id, description: guides.get(tool.id) } : tool;
     });
   if (names.size !== guides.size) throw new Error('Incomplete public LAB catalog');
   return {
-    name: 'scriptkitty-live-lab',
+    name: portable ? 'scriptkitty-live-lab' : engine.name,
     version: engine.version,
     list: () => catalog,
     invoke(name, input, context) {

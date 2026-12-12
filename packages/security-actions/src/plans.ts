@@ -91,7 +91,7 @@ export class PlanLedger {
   }
 
   assign(tenantId: string, planId: PlanId): void {
-    if (!PLAN_CATALOG[planId]) throw new Error(`Unknown plan "${planId}"; expected one of ${Object.keys(PLAN_CATALOG).join(', ')}.`);
+    if (!Object.prototype.hasOwnProperty.call(PLAN_CATALOG, planId)) throw new Error(`Unknown plan "${planId}"; expected one of ${Object.keys(PLAN_CATALOG).join(', ')}.`);
     this.assignments.set(tenantId, planId);
   }
 
@@ -115,6 +115,9 @@ export class PlanLedger {
 
   /** Engine hook: checks remote access and the monthly budget, and charges the action when admitted. */
   admit(request: { capabilityId: string; costUnits: number; principal: AuthPrincipal }): AdmitDecision {
+    if (!Number.isSafeInteger(request.costUnits) || request.costUnits < 0) {
+      return { allowed: false, code: 'FORBIDDEN', reason: 'Invalid cost units' };
+    }
     const plan = this.planFor(request.principal.tenantId);
     if (request.principal.roles.includes(REMOTE_CLIENT_ROLE) && !plan.remoteMcp) {
       return { allowed: false, code: 'FORBIDDEN', reason: `Plan ${plan.name} does not include remote MCP access` };

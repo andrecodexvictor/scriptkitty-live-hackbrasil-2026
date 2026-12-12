@@ -389,12 +389,6 @@ export function createEngine(options: EngineOptions): SecurityActionEngine {
         );
       }
 
-      // Plan limits (remote access, monthly budget) when the runtime enforces subscriptions
-      const admission = options.admit?.({ capabilityId: cap.id, costUnits, principal });
-      if (admission && !admission.allowed) {
-        return emitError(new ActionEngineError(admission.code, admission.reason, { correlationId }));
-      }
-
       // Reject any payload attempting to inject/override tenantId
       if (
         rawInput !== null &&
@@ -424,6 +418,12 @@ export function createEngine(options: EngineOptions): SecurityActionEngine {
             { correlationId }
           )
         );
+      }
+
+      // Plan limits (remote access, monthly budget) when the runtime enforces subscriptions
+      const admission = options.admit?.({ capabilityId: cap.id, costUnits, principal });
+      if (admission && !admission.allowed) {
+        return emitError(new ActionEngineError(admission.code, admission.reason, { correlationId }));
       }
 
       const rawTimeout =

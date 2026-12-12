@@ -115,6 +115,10 @@ test('Plans: approved catalog, monthly budget and remote access enforced by the 
       runtime.engine.invoke('security.status', {}, { principal: remote, source: 'test' }),
       (err: unknown) => err instanceof ActionEngineError && err.code === 'FORBIDDEN'
     );
+    await assert.rejects(runtime.engine.invoke('security.chainbreak.analyze', {}, { principal: local, source: 'test' }),
+      (err: unknown) => err instanceof ActionEngineError && err.code === 'INPUT_INVALID');
+    assert.equal(plans.admit({ capabilityId: 'invalid', costUnits: -1, principal: local }).allowed, false);
+    assert.equal(plans.usage(local.tenantId).usedCostUnits, 0);
     const budget = PLAN_CATALOG.community.monthlyCostUnits ?? 0;
     for (let used = 0; used < budget - 10; used += 10) {
       plans.admit({ capabilityId: 'warm-up', costUnits: 10, principal: local });

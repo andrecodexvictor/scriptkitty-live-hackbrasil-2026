@@ -13,9 +13,10 @@ test('only configured hops establish visitor identity and exemptions', () => {
   const claim = { 'x-forwarded-for': '8.8.8.8', 'cf-connecting-ip': '8.8.8.8' };
   assert.equal(request('9.9.9.9', claim).allowed, false);
   assert.equal(request('10.1.1.1', { 'x-forwarded-for': '8.8.8.8, 9.9.9.9' }).allowed, false);
-  for (const hop of ['198.51.100.1', '198.18.0.1', '172.67.179.173']) {
-    assert.equal(request('10.1.1.1', { ...claim, 'x-forwarded-for': hop }).allowed, true);
+  for (const hop of ['198.51.100.1', '198.18.0.1', '192.168.1.1', 'invalid']) {
+    assert.equal(request('10.1.1.1', { ...claim, 'x-forwarded-for': '8.8.8.8, ' + hop }).allowed, false);
   }
+  assert.ok(request('10.1.1.1', { ...claim, 'x-forwarded-for': '172.67.179.173' }).allowed);
   assert.equal(request('10.1.1.1').key, 'unattributed');
   assert.equal(request('::ffff:9.9.9.9').key, request('9.9.9.9').key);
 });

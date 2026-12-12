@@ -27,7 +27,7 @@ export function attribution(env) {
     const forwarded = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? '';
     if (direct && trusted(direct)) {
       for (const hop of forwarded.split(',').reverse()) {
-        if (!ip || (!trusted(ip) && ip.range() === 'unicast')) break;
+        if (!ip || !trusted(ip)) break;
         ip = parse(hop.trim());
       }
     }
@@ -36,7 +36,7 @@ export function attribution(env) {
       providerHeader &&
       cf !== 'never' &&
       direct &&
-      ((ip && providers(ip)) || (trusted(direct) && (cf === 'always' || ip?.range() !== 'unicast')))
+      ((ip && providers(ip)) || (trusted(direct) && cf === 'always'))
     ) {
       ip = providerHeader;
     }

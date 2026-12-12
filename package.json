@@ -18,7 +18,8 @@
     "demo:live": "node scripts/start-live-demo.mjs",
     "demo:runtime": "node scripts/demo-runtime-defense.mjs",
     "cli": "npm run start --workspace=apps/cli",
-    "mcp": "npm run start --workspace=apps/mcp-server"
+    "mcp": "npm run start --workspace=apps/mcp-server",
+    "hub": "node scripts/defense-hub.mjs"
   },
   "keywords": [
     "security",

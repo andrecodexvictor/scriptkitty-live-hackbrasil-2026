@@ -600,7 +600,7 @@ export function createSecurityActionRuntime(
     title: 'JEV-as-a-Judge Advisory Evaluate',
     description:
       'Evaluates a persisted LAB analysis via deterministic pre-validations, sanitized TypeSafe JEV inference (or explicit offline mock), escalation policy, and deterministic risk checks.',
-    inputSchema: JudgeEvaluateInputSchema,
+    inputSchema: options.publicDemo ? JudgeEvaluateInputSchema.omit({ model: true }) : JudgeEvaluateInputSchema,
     outputSchema: JudgeEvaluateOutputSchema,
     access: {
       requiredScopes: ['security:judge'],
@@ -639,7 +639,7 @@ export function createSecurityActionRuntime(
           escalationPolicy: options.escalationPolicy,
           provider: options.jevProvider,
           client: options.typesafeClient,
-          model: input.model,
+          model: 'model' in input && typeof input.model === 'string' ? input.model : undefined,
           signal: ctx.signal,
           timeoutMs: ctx.budgetRemainingMs,
           now: nowFn(),

@@ -4,7 +4,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startPublicDemo } from './serve-public-demo.mjs';
 
-for (const route of ['/mcp','/agent/mcp']) test('official SDK verifies all eight tools via ' + route, async () => {
+for (const route of ['/mcp', '/agent/mcp']) {
+  test('official SDK verifies all eight tools via ' + route, () => verifyCatalog(route));
+}
+
+async function verifyCatalog(route) {
   const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0 });
   const origin = 'http://127.0.0.1:' + demo.port;
   const endpoint = new URL(route, origin);
@@ -14,7 +18,7 @@ for (const route of ['/mcp','/agent/mcp']) test('official SDK verifies all eight
   const client = new Client({ name: 'scriptkitty-web-test', version: '1.0' });
   const used = new Set();
   async function call(name, args = {}) {
-    if(route==='/agent/mcp') name='scriptkitty_'+name.slice('security.'.length).replaceAll('.','_');
+    if (route === '/agent/mcp') name = 'scriptkitty_' + name.slice('security.'.length).replaceAll('.', '_');
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, name);
     assert.ok(result.structuredContent, name);
@@ -25,6 +29,12 @@ for (const route of ['/mcp','/agent/mcp']) test('official SDK verifies all eight
     await client.connect(transport);
     assert.ok(transport.sessionId);
     const catalog = await client.listTools();
+    const judge = catalog.tools.find(tool => /judge[._]evaluate$/.test(tool.name));
+    assert.ok(judge);
+    assert.equal(judge.inputSchema.properties.model, undefined);
+    const audit = catalog.tools.find(tool => /audit[._]start$/.test(tool.name));
+    const unsupported = await client.callTool({name: audit.name, arguments:{targetRef: 'other-project'}});
+    assert.equal(unsupported.isError, true);
     const info = await call('security.status');
     assert.equal(info.mode, 'LAB');
     assert.equal(info.jevProviderStatus, 'NOT_CONFIGURED');
@@ -63,4 +73,4 @@ for (const route of ['/mcp','/agent/mcp']) test('official SDK verifies all eight
     await client.close();
     await demo.close();
   }
-});
+}

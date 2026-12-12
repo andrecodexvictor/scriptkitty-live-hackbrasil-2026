@@ -30,14 +30,32 @@ export interface ResendEmailResult {
 /** Resend accepts at most 50 recipients per email. */
 export const RESEND_MAX_RECIPIENTS = 50;
 
-const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
-const NAMED_ADDRESS = /^[^<>"\r\n]{1,80}\s<([^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+)>$/;
+// Linear-time checks only: no regular expression with overlapping repetitions (CodeQL js/polynomial-redos).
+const LOCAL_PART = /^[A-Za-z0-9._%+'-]{1,64}$/;
+const DOMAIN_LABEL = /^[A-Za-z0-9-]{1,63}$/;
+const DISPLAY_NAME_FORBIDDEN = /[<>"\r\n]/;
+
+function isBareAddress(value: string): boolean {
+  if (value.length > 254) return false;
+  const at = value.lastIndexOf('@');
+  if (at <= 0 || at !== value.indexOf('@')) return false;
+  const local = value.slice(0, at);
+  const labels = value.slice(at + 1).split('.');
+  return LOCAL_PART.test(local)
+    && labels.length >= 2
+    && labels.every((label) => DOMAIN_LABEL.test(label) && !label.startsWith('-') && !label.endsWith('-'));
+}
 
 /** "a@b.co" or "Name <a@b.co>". Example: isEmailAddress('PatchCat <alertas@x.dev>') === true */
 export function isEmailAddress(value: string | undefined): boolean {
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || value.length > 340) return false;
   const trimmed = value.trim();
-  return ADDRESS.test(trimmed) || NAMED_ADDRESS.test(trimmed);
+  if (!trimmed.endsWith('>')) return isBareAddress(trimmed);
+  const open = trimmed.lastIndexOf(' <');
+  if (open <= 0) return false;
+  const name = trimmed.slice(0, open).trim();
+  return name.length > 0 && name.length <= 80 && !DISPLAY_NAME_FORBIDDEN.test(name)
+    && isBareAddress(trimmed.slice(open + 2, -1));
 }
 
 const SEVERITY_LABEL: Record<FindingTicket['severity'], string> = {

@@ -11,6 +11,8 @@ import {
   renderPatchCatSvg,
   type MascotState,
 } from './mascot';
+import { PLANS_COPY, renderPlanCards, renderPlanNotes } from './plans';
+import { LANDING, renderFaq, renderFinalCta, renderHeroActions, renderStorySections } from './landing-copy';
 import {
   renderScenarioGraphSvg,
   VERCEL_SCENARIOS,
@@ -20,7 +22,8 @@ import {
 type Lang = 'en' | 'pt';
 type Theme = 'dark' | 'light';
 
-const REPO_URL = 'https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026';
+import { REPO_URL } from './plans';
+import { SITE_PAGES } from './site-pages';
 const verificationUrl = new URL("./payments-verification.json", import.meta.url).href;
 
 const COPY: Record<
@@ -197,7 +200,10 @@ function writeSession(key: string, val: string): void {
 
 const attachAgents = agentDemo();
 let liveLab: ReturnType<typeof createLiveLab> | undefined;
-let currentLang: Lang = readSession('scriptkitty.vercel.lang') === 'en' ? 'en' : 'pt';
+// A URL manda no idioma inicial: /en/ abre em inglês; a raiz respeita a escolha da sessão.
+const pathLang: Lang | null = /^\/en(\/|$)/.test(location.pathname) ? 'en' : null;
+let currentLang: Lang = pathLang ?? (readSession('scriptkitty.vercel.lang') === 'en' ? 'en' : 'pt');
+let stepsShown = false;
 let currentTheme: Theme = readSession('scriptkitty.vercel.theme') === 'light' ? 'light' : 'dark';
 let activeScenarioId: ScenarioId = 'payments-lab/unsafe-rollout';
 let diffPreviewOpen = false;
@@ -244,6 +250,8 @@ function render(focusId = document.activeElement?.id): void {
   const sodPass = !simulateSelfCert;
   const workflowCount = `${sc.operations.filter((operation) => operation.preserved).length}/${sc.operations.length}`;
   const isPt = currentLang === 'pt';
+  const lang = currentLang;
+  const L = LANDING[lang];
 
   const app = document.getElementById('app');
   if (!app) return;
@@ -293,13 +301,13 @@ function render(focusId = document.activeElement?.id): void {
         </a>
       </div>
 
-      <nav class="topbar-nav" aria-label="Primary sections">
-        <a class="nav-link" href="#agentes">WebMCP</a>
-        <a class="nav-link" href="#video-produto">${isPt ? 'Vídeo' : 'Video'}</a>
-        <a class="nav-link" href="#how">${t.navHow}</a>
-        <a class="nav-link" href="#features">${t.navFeatures}</a>
-        <a class="nav-link" href="#trust">${t.navTrust}</a>
-        <a class="nav-link" href="#console"><span class="nav-full">${t.navConsole}</span><span class="nav-short">${isPt ? 'Cenários' : 'Scenarios'}</span></a>
+      <nav class="topbar-nav" aria-label="${isPt ? 'Seções' : 'Sections'}">
+        <a class="nav-link" href="#como-funciona">${t.navHow}</a>
+        <a class="nav-link" href="#para-quem">${isPt ? 'Para quem' : 'Who it’s for'}</a>
+        <a class="nav-link" href="#planos">${isPt ? 'Planos' : 'Plans'}</a>
+        <a class="nav-link" href="#perguntas">${isPt ? 'Perguntas' : 'FAQ'}</a>
+        <a class="nav-link" href="#video-produto">${isPt ? 'Demonstração' : 'Demo'}</a>
+        <a class="nav-link" href="#por-dentro"><span class="nav-full">${isPt ? 'Detalhes técnicos' : 'Technical details'}</span><span class="nav-short">${isPt ? 'Técnico' : 'Tech'}</span></a>
       </nav>
 
       <div class="topbar-right">
@@ -317,17 +325,18 @@ function render(focusId = document.activeElement?.id): void {
       <div class="hero-band">
         <section class="hero-section">
           <div class="hero-intro">
-            <h1 class="hero-display-title">${t.heroH1}</h1>
-            <p class="hero-lead">${t.heroLead}</p>
-            <a class="btn btn-primary" data-investigate="risk" href="#console">${t.ctaExplore} <span aria-hidden="true">→</span></a>
+            <p class="hero-kicker">ScriptKitty Live</p>
+            <h1 class="hero-display-title">${L.heroTitle}</h1>
+            <p class="hero-lead">${L.heroLead}</p>
+            ${renderHeroActions(lang)}
             <a class="lab-jump" hidden href="#ao-vivo"></a>
           </div>
           ${renderCaseFilm(isPt)}
         </section>
       </div>
 
-      <div hidden id="lab-slot"></div>
-      <div id="agent-slot"></div>
+      ${renderStorySections(lang)}
+
       <section id="video-produto" class="product-demo" aria-labelledby="product-demo-title">
         <div class="product-demo-copy">
           <h2 id="product-demo-title">${isPt ? 'Uma permissão muda o risco do rollout' : 'One permission changes the rollout risk'}</h2>
@@ -365,6 +374,32 @@ function render(focusId = document.activeElement?.id): void {
           </figcaption>
         </figure>
       </section>
+
+      <section id="planos" class="story-band story-band-alt" aria-labelledby="planos-title">
+        <div class="story-inner">
+          <div class="story-head">
+            <h2 id="planos-title" class="story-title">${PLANS_COPY[lang].heading}</h2>
+            <p>${PLANS_COPY[lang].lead}</p>
+          </div>
+          ${renderPlanCards(lang)}
+          ${renderPlanNotes(lang)}
+          <p class="plans-page-link"><a href="${lang === 'pt' ? '/precos/' : '/en/pricing/'}">${PLANS_COPY[lang].pageLink} <span aria-hidden="true">→</span></a></p>
+        </div>
+      </section>
+
+      ${renderFaq(lang)}
+      ${renderFinalCta(lang)}
+
+      <div id="por-dentro" class="tech-divider">
+        <div class="story-inner">
+          <h2 class="story-title">${isPt ? 'Por dentro do PatchCat' : 'Inside PatchCat'}</h2>
+          <p>${isPt
+            ? 'Daqui para baixo, a parte técnica: o laboratório ao vivo, a conexão com agentes de IA, o explorador de cenários e a arquitetura. Tudo com dados sintéticos.'
+            : 'From here on, the technical side: the live lab, the AI agent connection, the scenario explorer and the architecture. All with synthetic data.'}</p>
+        </div>
+      </div>
+      <div hidden id="lab-slot"></div>
+      <div id="agent-slot"></div>
 
       <section id="console" class="console-section" tabindex="-1" aria-label="${t.consoleTitle}">
         <div class="app-shell">
@@ -582,7 +617,7 @@ function render(focusId = document.activeElement?.id): void {
         </div>
       </section>
 
-      <section id="how" class="editorial-band-alt">
+      <section id="detalhes-tecnicos" class="editorial-band-alt">
         <div class="landing-section">
           <div class="section-header">
             <h2>${t.howHeading}</h2>
@@ -659,7 +694,7 @@ function render(focusId = document.activeElement?.id): void {
       <section class="editorial-band">
         <div class="landing-section">
           <div class="section-header">
-            <h2>${t.faqHeading}</h2>
+            <h2>${isPt ? 'Perguntas técnicas' : 'Technical questions'}</h2>
           </div>
           <div class="faq-list">
             <details class="faq-item">
@@ -682,6 +717,9 @@ function render(focusId = document.activeElement?.id): void {
     <footer class="site-footer">
       <div class="footer-inner">
         <span class="footer-meta">${t.footerText}</span>
+        <nav class="footer-links" aria-label="${isPt ? 'Páginas' : 'Pages'}">
+          ${SITE_PAGES.filter((page) => page.key !== 'home').map((page) => `<a href="${page.paths[lang]}">${page.nav[lang]}</a>`).join('')}
+        </nav>
         <div class="footer-links">
           <a href="/index.md">Markdown</a>
           <a href="/llms.txt">${isPt ? 'Guia para IA' : 'AI guide'}</a>
@@ -695,6 +733,7 @@ function render(focusId = document.activeElement?.id): void {
     </footer>
   `;
 
+  revealSteps(app);
   attachAgents(document.getElementById('agent-slot')!,isPt,Boolean(liveLab));
   attachLab();
   if (previousVideo) {
@@ -777,6 +816,25 @@ function render(focusId = document.activeElement?.id): void {
   });
 
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+}
+
+// Os 3 passos do "Como funciona" entram uma vez, em sequência, quando aparecem na tela.
+// É o único movimento de entrada da vitrine: ele explica a ordem dos passos.
+function revealSteps(root: HTMLElement): void {
+  const list = root.querySelector<HTMLElement>('.simple-steps');
+  if (!list) return;
+  if (stepsShown || !('IntersectionObserver' in window)) {
+    list.dataset.visible = 'true';
+    return;
+  }
+  list.dataset.motion = 'pending';
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    stepsShown = true;
+    list.dataset.visible = 'true';
+  }, { threshold: 0.25 });
+  observer.observe(list);
 }
 
 function openScenario(scenario: ScenarioId, showDiff = false): void {

@@ -1,4 +1,25 @@
+# ScriptKitty Live: rastreadores de busca e de IA são bem-vindos nas páginas públicas.
+# O guia para IA está em /llms.txt e o conteúdo completo em /llms-full.txt.
 User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /mcp
+Disallow: /agent/
+Disallow: /console/
+Disallow: /__pow/
+
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: FirecrawlAgent
 Allow: /
 Disallow: /api/
 Disallow: /mcp

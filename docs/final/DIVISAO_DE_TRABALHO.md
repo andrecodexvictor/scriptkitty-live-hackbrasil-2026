@@ -14,7 +14,7 @@ Vários agentes trabalham ao mesmo tempo, cada um na sua branch e nos seus arqui
 - **PR do Claude** (`final/gate-anti-varredura`). Traz:
   - o gate anti-varredura (`packages/runtime-guardian/src/scan-gate/`);
   - as ações MCP `security.gate.plan` e `.verify`;
-  - Linear e Slack com `security.tasks.sync` e `.list`;
+  - tarefas locais em LAB e adaptadores separados para Linear e Slack;
   - esta divisão.
 - **Quem depende do PR #1 parte da branch dele** (`feature/reconstrucao-pos-entrega`) e abre o PR contra `dev` depois que o #1 entrar. Quem não depende parte de `dev`.
 - **Nada do que foi removido em 03/12 volta.** A base é a submissão final (`c0fafd7`) mais esses PRs.
@@ -56,13 +56,9 @@ Feito, no PR contra `dev`:
 - `packages/runtime-guardian/src/scan-gate/`: pontuação com meia-vida, escada de prova de trabalho, desafio e passe assinados com HMAC, iscas, modos `OBSERVE`/`SUSPECT`/`ALL`, planejador, verificador em LAB e adaptador HTTP (`protectWithScanGate`).
 - `fixtures/gate-lab/`: inventário real do `apps/lab-app` e um portal sintético, marcado como sintético.
 - Ações MCP `security.gate.plan` e `security.gate.verify`: lista fechada de inventários, especificação recalculada no servidor, escopo `security:analyze`.
-- Linear e Slack (`packages/adapters`):
-  - uma issue por achado (fingerprint = hash da política e das arestas);
-  - aviso no Slack para P0/P1;
-  - a issue vai para revisão quando a correção é verificada, e o PatchCat nunca a fecha;
-  - textos com redação de segredos;
-  - `NOT_CONFIGURED` sem credenciais.
-- Ações `security.tasks.sync` e `security.tasks.list`, por tenant. `integrationsFromEnv()` é exportado para o servidor público.
+- As ações `security.tasks.sync` e `security.tasks.list` mantêm tarefas em memória por tenant. A impressão digital combina tenant autenticado, política e arestas. Marcadores antigos sem tenant não são reutilizados.
+- Em LAB, Linear e Slack retornam `NOT_CONFIGURED` sem credenciais completas e `BLOCKED_IN_LAB` quando configurados. A verificação `security.remediation.spec` apenas devolve a proposta e as evidências. A tarefa permanece aberta para revisão humana.
+- Os adaptadores independentes em `packages/adapters` têm testes com transporte simulado. O Linear sanitiza títulos e comentários. O Slack permite nova tentativa após falha e mantém até 4.096 entregas confirmadas por instância. Reiniciar o processo descarta esse histórico.
 - Recibo do gate em `vercel-app/src/gate-verification.json`, via `scripts/generate-gate-receipt.mjs`.
 - Contagem de ferramentas: 18 no motor e 25 no servidor stdio.
 
@@ -77,7 +73,7 @@ A fazer, numa branch nova (`final/oauth-planos`) para não mexer no PR aberto:
    - Sem plano ativo, o tenant fica só no LAB.
 3. `docs/GATE_ANTI_VARREDURA.md`, linhas novas na `CLAIMS_MATRIX.md` (gate, tarefas, MCP remoto) e `PROVENANCE.md`.
 4. Depois que o PR #1 entrar em `dev`, uma de cada vez:
-   - registrar o gate no catálogo do modo de demo pública (só `security.gate.*`; `security.tasks.sync` fica fora, porque escreve em sistemas externos);
+   - registrar o gate no catálogo do modo de demo pública (somente após revisão de `security.gate.*`. As ações `security.tasks.*` permanecem privadas);
    - a aba do gate no console;
    - `npm run gates` com tudo junto.
 
@@ -111,9 +107,7 @@ A fazer, estendendo esses arquivos (não crie `serve-public.mjs` nem `Dockerfile
    - O sujeito vem do `CF-Connecting-IP` só quando o salto anterior é um proxy da equipe. O Nginx Proxy Manager chega como `198.51.100.1`; nesse caso o sujeito é `unattributed`.
    - `/mcp` entra como rota de máquina: isenta de desafio, mas pontuada.
    - `robots.txt`, `sitemap.xml` e `llms.txt` passam sem pontuar.
-2. Linear e Slack: `createSecurityActionRuntime({ ..., integrations: integrationsFromEnv() })`.
-   - Variáveis `LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `LINEAR_REVIEW_STATE_ID`, `SLACK_BOT_TOKEN` e `SLACK_CHANNEL_ID`, documentadas em `docs/final/COOLIFY.md`, sem valores no repositório.
-   - Na demo pública, `security.tasks.sync` fica fora do catálogo.
+2. Manter a demo pública sem credenciais e sem `security.tasks.*`. Uma integração externa futura exige um serviço autorizado fora do LAB e destinos separados por tenant.
 3. MCP remoto:
    - publicar `/.well-known/oauth-protected-resource` e `/.well-known/oauth-authorization-server`, apontando para o provedor de login que o Rafael escolher;
    - repassar o `Authorization` de `/mcp` sem alterar;
@@ -144,7 +138,7 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
 - **Gate HTTP:** `import { ScanGate, protectWithScanGate } from '@script-kitty/runtime-guardian/scan-gate'`.
   - `resolveSubject(req)` devolve `{ kind: 'session', identity }`, `{ kind: 'network', address }` ou `{ kind: 'unattributed' }`.
   - Endpoints em `/__gate/`, que nenhuma rota pode usar.
-- **Linear e Slack no servidor:** `import { integrationsFromEnv } from '@script-kitty/security-actions'`.
+- **Linear e Slack** ficam desativados no servidor LAB, inclusive com `integrationsFromEnv()`.
 - **Login do MCP remoto:** o proxy repassa o `Authorization` de `/mcp`.
   - O motor confere o JWT com `OAUTH_ISSUER`, `OAUTH_AUDIENCE` e `OAUTH_JWKS_URL`, e lê as claims `tenant_id` e `scope`.
   - No servidor público, use `import { createOAuthAuthenticator, oauthConfigFromEnv, combineAuthenticators, oauthChallengeHeader, protectedResourceMetadata, PlanLedger } from '@script-kitty/security-actions'`:

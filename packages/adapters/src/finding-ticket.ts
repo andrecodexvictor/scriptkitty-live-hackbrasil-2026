@@ -10,7 +10,7 @@ import { sanitizeOutput } from './execution-boundary.js';
 export type FindingSeverity = 'P0' | 'P1' | 'P2' | 'P3';
 
 export interface FindingTicket {
-  /** Stable id of the finding: hash of the violated policy and the route's edges. */
+  /** Stable id of the finding: hash of the tenant, violated policy and route edges. */
   fingerprint: string;
   severity: FindingSeverity;
   title: string;

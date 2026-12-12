@@ -72,6 +72,29 @@ test('Linear: one issue per fingerprint, comments afterwards, priority from seve
   assert.equal(open.tasks[0].fingerprint, ticket.fingerprint);
 });
 
+test('Linear redacts titles before truncation and sanitizes follow-up comments', async () => {
+  const linear = fakeLinear();
+  const adapter = new LinearIssuesAdapter({ apiKey: 'test', teamId: 'team', fetchImpl: linear.fetchImpl });
+  const marker = 'ghp_' + 'a'.repeat(36);
+  await adapter.upsert({ ...ticket, title: 'x'.repeat(217) + ' ' + marker });
+  assert.match(linear.issues[0].title, /REDACTED/);
+  assert.ok(!linear.issues[0].title.includes(marker.slice(0, 12)));
+  await adapter.upsert(ticket, marker);
+  assert.match(linear.calls.at(-1)?.variables.input.body, /REDACTED/);
+});
+
+test('Linear reports a rejected issue transition as an error', async () => {
+  const linear = fakeLinear();
+  const adapter = new LinearIssuesAdapter({
+    apiKey: 'test', teamId: 'team', reviewStateId: 'review',
+    fetchImpl: async (url, init) => String(init?.body).includes('MoveIssue')
+      ? Response.json({ data: { issueUpdate: { success: false } } })
+      : linear.fetchImpl(url, init),
+  });
+  await adapter.upsert(ticket);
+  assert.equal((await adapter.markVerified(ticket.fingerprint, 'review')).state, 'ERROR');
+});
+
 test('Linear and Slack stay NOT_CONFIGURED without credentials and never call the network', async () => {
   let called = false;
   const fetchImpl = (async () => {
@@ -105,4 +128,19 @@ test('Slack: bot token goes in the header only and the text is redacted', async 
   assert.ok(!String(sent?.body.text).includes('AKIAABCDEFGHIJKLMNOP'));
   assert.ok(String(sent?.body.text).includes('SEC-1'));
   assert.ok(renderTicketMarkdown(ticket).includes('revisão humana obrigatória'));
+});
+
+test('Slack retries failed alerts, coalesces concurrent calls and skips only successful deliveries', async () => {
+  let attempts = 0;
+  const slack = new SlackNotifyAdapter({
+    botToken: 'test', channelId: 'alerts',
+    fetchImpl: async () => Response.json({ ok: ++attempts > 1 }),
+  });
+  assert.equal((await slack.notifyFinding(ticket)).state, 'ERROR');
+  const results = await Promise.all([slack.notifyFinding(ticket), slack.notifyFinding(ticket)]);
+  assert.deepEqual(results.map((r) => r.state), ['SENT', 'SENT']);
+  assert.equal((await slack.notifyFinding(ticket)).state, 'SKIPPED');
+  assert.equal(attempts, 2);
+  assert.equal((await slack.notifyFinding({ ...ticket, fingerprint: fingerprintFinding(['other']) })).state, 'SENT');
+  assert.equal(attempts, 3);
 });

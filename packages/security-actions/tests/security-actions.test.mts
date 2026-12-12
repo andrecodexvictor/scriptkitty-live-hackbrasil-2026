@@ -14,6 +14,7 @@ import {
   defineCapability,
   SECURITY_CAPABILITY_IDS,
   SlidingWindowRateLimiter,
+  findingFingerprint,
   startMcpHttpServer,
   type AuthPrincipal,
 } from '../dist/index.js';
@@ -1637,81 +1638,68 @@ test('Anti-scan gate over MCP: plan and LAB verification for a closed list of in
   }
 });
 
-test('Tasks: findings become one Linear issue each with a Slack alert; a verified fix moves to review; tenants stay isolated', async () => {
-  const issues: Array<{ id: string; identifier: string; url: string; description: string }> = [];
-  const slackTexts: string[] = [];
-  const moves: string[] = [];
-  const fetchImpl = (async (url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body));
-    const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
-    if (String(url).includes('slack.com')) {
-      slackTexts.push(body.text);
-      return json({ ok: true });
-    }
-    if (body.query.includes('FindIssue')) return json({ data: { issues: { nodes: issues.filter((i) => i.description.includes(body.variables.marker)) } } });
-    if (body.query.includes('CreateIssue')) {
-      const n = issues.length + 1;
-      const issue = { id: `id-${n}`, identifier: `SEC-${n}`, url: `https://linear.app/sk/issue/SEC-${n}`, description: body.variables.input.description };
-      issues.push(issue);
-      return json({ data: { issueCreate: { success: true, issue } } });
-    }
-    if (body.query.includes('MoveIssue')) {
-      moves.push(body.variables.input.stateId);
-      return json({ data: { issueUpdate: { success: true } } });
-    }
-    if (body.query.includes('CreateComment')) return json({ data: { commentCreate: { success: true } } });
-    if (body.query.includes('OpenTasks')) {
-      return json({ data: { issues: { nodes: issues.map((i) => ({ ...i, title: 't', priority: 2, state: { name: 'In Review' } })) } } });
-    }
-    return json({ errors: [{ message: 'unexpected' }] });
-  }) as typeof fetch;
+test('Task fingerprints are stable per tenant and separated even for identical paths', () => {
+  const path = { violatedPolicyId: 'policy', edges: [
+    { edgeId: 'edge', to: 'node', sourceRef: 'fixture', dataClassification: 'RESTRICTED' },
+  ] };
+  const first = findingFingerprint('tenant-alpha', path);
+  assert.equal(findingFingerprint('tenant-alpha', path), first);
+  assert.notEqual(findingFingerprint('tenant-beta', path), first);
+  assert.match(first, /^[a-f0-9]{24}$/);
+  assert.throws(() => findingFingerprint('', path), /tenant/);
+});
 
+test('Tasks: LAB keeps identical findings separate and never uses configured transports', async (t) => {
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls++;
+    throw new Error('Unexpected outbound request');
+  };
   const runtime = createSecurityActionRuntime({
     fixturesDir: FIXTURES_DIR,
     integrations: {
-      linear: { apiKey: 'lin_api_test', teamId: 'team-sec', reviewStateId: 'state-review', fetchImpl },
-      slack: { botToken: 'xoxb-test', channelId: 'C-SEC', fetchImpl },
+      linear: { apiKey: 'test', teamId: 'team', reviewStateId: 'review', fetchImpl },
+      slack: { botToken: 'test', channelId: 'alerts', fetchImpl },
     },
   });
+  t.after(() => runtime.close());
+  const { engine } = runtime;
   const alpha = { principal: PRINCIPAL_ALPHA, source: 'test' as const };
   const beta = { principal: PRINCIPAL_BETA, source: 'test' as const };
-  try {
-    const analyzed = await runtime.engine.invoke<{ analysis: { analysisId: string; paths: Array<{ pathId: string }> } }>(
-      'security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' }, alpha);
-    const { analysisId, paths } = analyzed.analysis;
-    assert.equal(paths.length, 1);
+  const analyze = async (ctx: typeof alpha) => {
+    const { analysis } = await engine.invoke<{ analysis: { analysisId: string; paths: Array<{ pathId: string }> } }>(
+      'security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' }, ctx);
+    return { analysisId: analysis.analysisId, pathId: analysis.paths[0].pathId };
+  };
+  const sync = (analysisId: string, ctx: typeof alpha) =>
+    engine.invoke<{ tasks: Array<{ fingerprint: string; linear: unknown; linearResult: { state: string }; slackResult: { state: string } }> }>(
+      'security.tasks.sync', { analysisId }, ctx);
+  const list = (ctx: typeof alpha) =>
+    engine.invoke<{ tasks: Array<{ status: string }>; pending: number }>('security.tasks.list', {}, ctx);
 
-    const first = await runtime.engine.invoke<{ tasks: Array<{ fingerprint: string; linearResult: { state: string; action?: string }; slackResult: { state: string } }>; closesIssues: boolean }>(
-      'security.tasks.sync', { analysisId }, alpha);
-    assert.equal(first.tasks.length, 1);
-    assert.equal(first.tasks[0].linearResult.action, 'created');
-    assert.equal(first.tasks[0].slackResult.state, 'SENT');
-    assert.equal(first.closesIssues, false);
-    assert.equal(slackTexts.length, 1);
-    assert.ok(slackTexts[0].includes('SEC-1'));
+  const a = await analyze(alpha);
+  const first = await sync(a.analysisId, alpha);
+  assert.equal(first.tasks[0].linearResult.state, 'BLOCKED_IN_LAB');
+  assert.equal(first.tasks[0].slackResult.state, 'BLOCKED_IN_LAB');
+  assert.equal(first.tasks[0].linear, null);
+  assert.deepEqual(await sync(a.analysisId, alpha), first);
+  assert.equal((await list(beta)).pending, 0);
+  const b = await analyze(beta);
+  const other = await sync(b.analysisId, beta);
+  assert.notEqual(first.tasks[0].fingerprint, other.tasks[0].fingerprint);
+  const before = await list(alpha);
+  assert.equal(before.pending, 1);
+  assert.equal((await list(beta)).pending, 1);
 
-    const again = await runtime.engine.invoke<{ tasks: Array<{ linearResult: { action?: string }; slackResult: { state: string } }> }>(
-      'security.tasks.sync', { analysisId }, alpha);
-    assert.equal(again.tasks[0].linearResult.action, 'commented');
-    assert.equal(again.tasks[0].slackResult.state, 'SKIPPED');
-    assert.equal(issues.length, 1);
-
-    const fixed = await runtime.engine.invoke<{ verification: { status: string }; taskUpdate: { status: string; linear: string; slack: string } }>(
-      'security.remediation.spec', { analysisId, pathId: paths[0].pathId, verifyInMemory: true }, alpha);
-    assert.equal(fixed.verification.status, 'VERIFIED_IN_LAB');
-    assert.deepEqual(fixed.taskUpdate, { fingerprint: first.tasks[0].fingerprint, status: 'FIX_VERIFIED_PENDING_REVIEW', linear: 'SENT', slack: 'SENT' });
-    assert.deepEqual(moves, ['state-review']);
-
-    const listed = await runtime.engine.invoke<{ tasks: Array<{ status: string; linearState: string | null }>; pending: number }>('security.tasks.list', {}, alpha);
-    assert.equal(listed.tasks[0].status, 'FIX_VERIFIED_PENDING_REVIEW');
-    assert.equal(listed.tasks[0].linearState, 'In Review');
-    assert.equal(listed.pending, 0);
-
-    const other = await runtime.engine.invoke<{ tasks: unknown[] }>('security.tasks.list', {}, beta);
-    assert.equal(other.tasks.length, 0);
-  } finally {
-    runtime.close();
-  }
+  assert.equal(engine.getCapability('security.tasks.sync')?.annotations?.openWorld, false);
+  assert.equal(engine.getCapability('security.tasks.list')?.annotations?.openWorld, false);
+  assert.equal(engine.getCapability('security.remediation.spec')?.annotations?.readOnly, true);
+  const result = await engine.invoke<{ verification: { status: string } }>(
+    'security.remediation.spec', { ...a, verifyInMemory: true }, alpha);
+  assert.equal(result.verification.status, 'VERIFIED_IN_LAB');
+  assert.equal('taskUpdate' in result, false);
+  assert.deepEqual(await list(alpha), before);
+  assert.equal(calls, 0);
 });
 
 test('Tasks without Linear or Slack credentials stay local and report NOT_CONFIGURED', async () => {

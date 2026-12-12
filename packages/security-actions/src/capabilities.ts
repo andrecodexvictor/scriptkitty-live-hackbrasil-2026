@@ -6,7 +6,7 @@
  *   `security.judge.evaluate`, `security.remediation.spec`, `security.status`
  * - Audit & Evidence 3: `security.audit.start`, `security.audit.get`, `security.evidence.get`
  * - Anti-scan gate 2: `security.gate.plan`, `security.gate.verify` (LAB inventories, human approval)
- * - Tasks 2: `security.tasks.sync`, `security.tasks.list` (Linear issues and Slack alerts when configured)
+ * - Tasks 2: `security.tasks.sync`, `security.tasks.list` (tenant-local only in LAB)
  * - Kali LAB_SYNTHETIC 6: `security.kali.lab_run`, `security.kali.service_inventory`,
  *   `security.kali.tls_review`, `security.kali.web_passive_baseline`,
  *   `security.kali.local_code_scan`, `security.kali.get_run`
@@ -123,7 +123,7 @@ export interface CreateSecurityActionEngineOptions {
   fixturesDir?: string;
   /** Directory with the anti-scan gate route inventories (defaults to fixtures/gate-lab). */
   gateInventoriesDir?: string;
-  /** Linear and Slack credentials; without them both report NOT_CONFIGURED (see integrationsFromEnv). */
+  /** Optional configuration for status reporting only. LAB never contacts external services. */
   integrations?: IntegrationsOptions;
   /** Subscription plans per tenant. When set, remote access, monthly budget and integrations follow the plan. */
   plans?: PlanLedger;
@@ -297,12 +297,6 @@ const RemediationSpecOutputSchema = z.object({
     evidenceCount: z.number().int().positive(),
     releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
   }).optional(),
-  taskUpdate: z.object({
-    fingerprint: z.string(),
-    status: z.literal('FIX_VERIFIED_PENDING_REVIEW'),
-    linear: z.string(),
-    slack: z.string(),
-  }).optional(),
   requiresHumanApproval: z.literal(true),
   autoApplyAllowed: z.literal(false),
   mergeAllowed: z.literal(false),
@@ -354,14 +348,8 @@ const TasksSyncInputSchema = z
   .object({ analysisId: z.string().trim().min(1, 'analysisId is required') })
   .strict();
 
-const IntegrationStateSchema = z.enum(['CONFIGURED', 'NOT_CONFIGURED']);
-const NotifyOutcomeSchema = z.object({
-  state: z.enum(['NOT_CONFIGURED', 'SENT', 'ERROR', 'SKIPPED', 'PLAN_NOT_INCLUDED']),
-  action: z.enum(['created', 'commented']).optional(),
-  identifier: z.string().optional(),
-  url: z.string().optional(),
-  error: z.string().optional(),
-});
+const IntegrationStateSchema = z.enum(['BLOCKED_IN_LAB', 'NOT_CONFIGURED']);
+const NotifyOutcomeSchema = z.object({ state: IntegrationStateSchema.or(z.literal('PLAN_NOT_INCLUDED')) });
 const TaskRecordSchema = z.object({
   fingerprint: z.string(),
   severity: z.enum(['P0', 'P1', 'P2', 'P3']),
@@ -387,7 +375,6 @@ const TasksListOutputSchema = z.object({
   tasks: z.array(TaskRecordSchema.extend({ linearState: z.string().nullable() })),
   pending: z.number().int().nonnegative(),
   integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
-  linearError: z.string().optional(),
   mode: z.literal('LAB'),
 });
 
@@ -820,30 +807,18 @@ export function createSecurityActionRuntime(
           );
         }
 
-        let spec = store.getRemediationSpecForPath(
-          ctx.tenantId,
-          input.analysisId,
-          input.pathId
-        );
+        // Reading a proposal must not backfill storage or update task state.
+        const spec = store.getRemediationSpecForPath(ctx.tenantId, input.analysisId, input.pathId)
+          ?? analysis.remediationSpecs.find((s) => s.pathId === input.pathId);
         if (!spec) {
-          const fromAnalysis = analysis.remediationSpecs.find(
-            (s) => s.pathId === input.pathId
+          throw new ActionEngineError(
+            'NOT_FOUND',
+            `RemediationSpec for path '${input.pathId}' not available`,
+            { correlationId: ctx.correlationId }
           );
-          if (!fromAnalysis) {
-            throw new ActionEngineError(
-              'NOT_FOUND',
-              `RemediationSpec for path '${input.pathId}' not available`,
-              { correlationId: ctx.correlationId }
-            );
-          }
-          spec = store.saveRemediationSpec(ctx.tenantId, fromAnalysis, {
-            actorPrincipalId: ctx.principal.principalId,
-            correlationId: ctx.correlationId,
-          });
         }
 
         let verification: z.infer<typeof RemediationSpecOutputSchema>['verification'];
-        let taskUpdate: z.infer<typeof RemediationSpecOutputSchema>['taskUpdate'];
         if (input.verifyInMemory) {
           const before = SecurityAnalysisSchema.parse(analysis);
           const proposal = RemediationSpecSchema.parse(spec);
@@ -872,20 +847,6 @@ export function createSecurityActionRuntime(
             evidenceCount: bundle.leafCount,
             releaseDecision: 'PENDING_HUMAN_APPROVAL',
           };
-
-          // A tracked finding whose fix is verified moves to review; a person closes it.
-          const verifiedPath = before.paths.find((p) => p.pathId === input.pathId);
-          if (status === 'VERIFIED_IN_LAB' && after.paths.length === 0 && verifiedPath) {
-            const ticket = ticketFromPath(verifiedPath, before);
-            const record = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
-            if (record) {
-              const note = `Correção verificada em LAB pelo PatchCat: ${removedEdge} removida, rotas ${before.paths.length} → ${after.paths.length}, fluxos ${verification.preservedOperations}/${verification.operations}. Raiz Merkle ${bundle.merkleRoot}. Aguarda revisão humana.`;
-              const linear = await tasks.linear.markVerified(ticket.fingerprint, note);
-              const slack = await tasks.slack.notifyVerified(ticket.title, note, record.linear?.url);
-              tasks.registry.put(ctx.tenantId, { ...record, status: 'FIX_VERIFIED_PENDING_REVIEW', updatedAt: nowFn() });
-              taskUpdate = { fingerprint: ticket.fingerprint, status: 'FIX_VERIFIED_PENDING_REVIEW', linear: linear.state, slack: slack.state };
-            }
-          }
         }
 
         return {
@@ -893,7 +854,6 @@ export function createSecurityActionRuntime(
           pathId: input.pathId,
           remediationSpec: spec as unknown as Record<string, unknown>,
           ...(verification ? { verification } : {}),
-          ...(taskUpdate ? { taskUpdate } : {}),
           requiresHumanApproval: true as const,
           autoApplyAllowed: false as const,
           mergeAllowed: false as const,
@@ -987,8 +947,8 @@ export function createSecurityActionRuntime(
             ? { enforced: true, ...options.plans.usage(ctx.tenantId) }
             : { enforced: false, mode: 'LAB' },
           taskIntegrations: {
-            linear: tasks.linear.state,
-            slack: tasks.slack.state,
+            ...tasks.integrations,
+            externalExecution: false,
             closesIssues: false,
           },
           scanGate: {
@@ -1724,7 +1684,7 @@ export function createSecurityActionRuntime(
     id: 'security.tasks.sync',
     title: 'Sync Findings To Tasks',
     description:
-      'Turns every forbidden route of an analysis into one tracked task (stable fingerprint). When configured, creates or comments the Linear issue and alerts Slack for new P0/P1 findings. Never closes issues; without credentials the integrations report NOT_CONFIGURED.',
+      'Tracks findings locally for this tenant. LAB never contacts Linear or Slack.',
     inputSchema: TasksSyncInputSchema,
     outputSchema: TasksSyncOutputSchema,
     access: {
@@ -1736,23 +1696,17 @@ export function createSecurityActionRuntime(
       readOnly: false,
       destructive: false,
       idempotent: true,
-      openWorld: true,
+      openWorld: false,
     },
     async run(input, ctx) {
       try {
         const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
         const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
         // Plans without integrations keep tasks local: nothing leaves for Linear or Slack.
-        const external = !options.plans || options.plans.integrationsAllowed(ctx.tenantId);
+        const excluded = options.plans && !options.plans.integrationsAllowed(ctx.tenantId);
         for (const path of analysis.paths) {
-          const ticket = ticketFromPath(path, analysis);
+          const ticket = ticketFromPath(ctx.tenantId, path, analysis);
           const previous = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
-          const linearResult = external
-            ? await tasks.linear.upsert(ticket, previous ? `Encontrado de novo na análise ${analysis.analysisId}.` : undefined)
-            : ({ state: 'PLAN_NOT_INCLUDED' } as const);
-          const linear = linearResult.state === 'SENT'
-            ? { identifier: linearResult.issue.identifier, url: linearResult.issue.url }
-            : previous?.linear ?? null;
           const record: TaskRecord = {
             fingerprint: ticket.fingerprint,
             severity: severityOf(path.riskRecommendation),
@@ -1760,30 +1714,20 @@ export function createSecurityActionRuntime(
             analysisId: analysis.analysisId,
             pathId: path.pathId,
             status: previous?.status ?? 'OPEN',
-            linear,
-            updatedAt: nowFn(),
+            linear: null,
+            updatedAt: previous?.analysisId === analysis.analysisId ? previous.updatedAt : nowFn(),
           };
-          const isNew = tasks.registry.put(ctx.tenantId, record);
-          const urgent = record.severity === 'P0' || record.severity === 'P1';
-          const slackResult = !external
-            ? { state: 'PLAN_NOT_INCLUDED' as const }
-            : isNew && urgent
-              ? await tasks.slack.notifyFinding(ticket, linear?.url)
-              : { state: 'SKIPPED' as const };
+          tasks.registry.put(ctx.tenantId, record);
           synced.push({
             ...record,
-            linearResult: linearResult.state === 'SENT'
-              ? { state: 'SENT', action: linearResult.action, identifier: linearResult.issue.identifier, url: linearResult.issue.url }
-              : linearResult.state === 'ERROR'
-                ? { state: 'ERROR', error: linearResult.error }
-                : { state: linearResult.state },
-            slackResult,
+            linearResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.linear },
+            slackResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.slack },
           });
         }
         return {
           analysisId: analysis.analysisId,
           tasks: synced,
-          integrations: { linear: tasks.linear.state, slack: tasks.slack.state },
+          integrations: tasks.integrations,
           closesIssues: false as const,
           mode: 'LAB' as const,
           mergeAllowed: false as const,
@@ -1799,7 +1743,7 @@ export function createSecurityActionRuntime(
     id: 'security.tasks.list',
     title: 'List Pending Security Tasks',
     description:
-      "Lists the tenant's tracked findings and their state; when Linear is configured, adds the issue state, only for fingerprints this tenant synced.",
+      'Lists tasks held in memory for this tenant. No external requests.',
     inputSchema: StatusInputSchema,
     outputSchema: TasksListOutputSchema,
     access: {
@@ -1811,18 +1755,15 @@ export function createSecurityActionRuntime(
       readOnly: true,
       destructive: false,
       idempotent: true,
-      openWorld: true,
+      openWorld: false,
     },
     async run(_input, ctx) {
       const local = tasks.registry.list(ctx.tenantId);
-      const remote = await tasks.linear.listOpen();
-      const stateByFingerprint = new Map(remote.tasks.filter((t) => t.fingerprint).map((t) => [t.fingerprint as string, t.stateName]));
-      const listed = local.map((t) => ({ ...t, linearState: stateByFingerprint.get(t.fingerprint) ?? null }));
+      const listed = local.map((t) => ({ ...t, linearState: null }));
       return {
         tasks: listed,
         pending: listed.filter((t) => t.status === 'OPEN').length,
-        integrations: { linear: tasks.linear.state, slack: tasks.slack.state },
-        ...(remote.error ? { linearError: remote.error } : {}),
+        integrations: tasks.integrations,
         mode: 'LAB' as const,
       };
     },

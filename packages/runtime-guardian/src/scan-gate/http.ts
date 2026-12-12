@@ -68,7 +68,7 @@ function readBody(request: IncomingMessage, limit: number): Promise<string> {
       size += chunk.length;
       if (size > limit) {
         reject(new Error('body too large'));
-        request.destroy();
+        // Drain the remaining input without retaining it so HTTP 400 can be sent.
         return;
       }
       chunks.push(chunk);
@@ -101,10 +101,14 @@ export function protectWithScanGate(options: ScanGateHttpOptions): (request: Inc
     }
     if (path === '/__gate/verify') {
       if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' }, { Allow: 'POST' });
-      let body: { challenge?: unknown; counter?: unknown };
+      let body: unknown;
       try {
-        body = JSON.parse(await readBody(request, 2048)) as typeof body;
+        body = JSON.parse(await readBody(request, 2048));
       } catch {
+        return sendJson(response, 400, { error: 'body' });
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body) ||
+          !('challenge' in body) || !('counter' in body)) {
         return sendJson(response, 400, { error: 'body' });
       }
       const result = options.gate.verify(subject, userAgent, body.challenge, body.counter);

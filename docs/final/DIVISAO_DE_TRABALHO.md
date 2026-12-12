@@ -40,7 +40,7 @@ Feito nesta branch:
 A fazer, nesta ordem:
 
 1. Ações MCP `security.gate.plan` e `security.gate.verify` em `packages/security-actions`, com escopo próprio e lista fechada de inventários.
-2. Atualizar a contagem de ferramentas de 14 para 16 em:
+2. Atualizar a contagem de ferramentas (agora 18; 25 no servidor stdio, com as 7 legadas) em:
    - `packages/security-actions/tests`;
    - `packages/verification-suite/tests/tier6-patchcat-live.test.mts`;
    - `scripts/run-quality-gates.mjs`, `scripts/demo-wednesday.mjs` e `scripts/start-live-demo.mjs`;
@@ -119,6 +119,7 @@ A fazer, nesta ordem:
   - `resolveSubject(req)` devolve `{ kind: 'session', identity }`, `{ kind: 'network', address }` ou `{ kind: 'unattributed' }`.
   - Endpoints em `/__gate/`, que nenhuma rota pode usar.
 - **Login do MCP remoto:** o proxy repassa o `Authorization` de `/mcp`. O motor confere o JWT com `OAUTH_ISSUER`, `OAUTH_AUDIENCE` e a JWKS do provedor, e lê as claims `tenant_id` e `scope`.
+- **Linear e Slack no servidor público:** `import { integrationsFromEnv } from '@script-kitty/security-actions'` e passe `integrations: integrationsFromEnv()` em `createSecurityActionRuntime`. Sem as variáveis, tudo fica em `NOT_CONFIGURED`.
 - **Console em `/console/`:** o Claude entrega `UI_BASE` e a leitura de `/api/demo-config`, com o formato `{ "publicDemo": true, "mcpUrl": "/mcp", "mode": "LAB" }`.
 
 ## Ordem de integração
@@ -136,11 +137,12 @@ Atualize esta lista no seu PR (cada agente só mexe nas próprias linhas).
 | --- | --- | --- |
 | Claude | Núcleo do gate, planejador, verificador em LAB, adaptador HTTP, testes (`8f35623`) | Feito |
 | Claude | Recibo `vercel-app/src/gate-verification.json` | Feito |
-| Claude | Ações MCP `security.gate.plan` e `.verify` | Em andamento |
-| Claude | Contagem de ferramentas 14 → 16 | A fazer |
-| Claude | Console em `/console/` e leitura de `/api/demo-config` | A fazer |
-| Claude | Adapters do Linear e do Slack e ações `security.tasks.*` | A fazer |
-| Claude | Validação do token OAuth no motor e limites do plano | A fazer |
+| Claude | Ações MCP `security.gate.plan` e `.verify` (`d025829`) | Feito |
+| Claude | Contagem de ferramentas: agora 18 no motor e 25 no servidor stdio | Feito |
+| Claude | Console em `/console/` e leitura de `/api/demo-config` (`e7f2ed5`), contrato pronto para o Antigravity | Feito |
+| Claude | Adapters do Linear e do Slack e ações `security.tasks.sync`/`.list` (`d098e8e`); `integrationsFromEnv()` exportado para o servidor público | Feito |
+| Claude | Validação do token OAuth no motor e limites do plano | Próximo |
+| Claude | Aba do gate no console, `docs/GATE_ANTI_VARREDURA.md`, `CLAIMS_MATRIX.md`, `PROVENANCE.md` | A fazer |
 | Kimi | Frente 3, páginas `/precos` e `/conectar` | Aguardando a branch base no GitHub |
 | Antigravity | Servidor público, imagem, CI, rotas OAuth, variáveis do Linear e do Slack | Aguardando a branch base no GitHub |
 | Rafael | Push da branch base, provedor de login, Linear e Slack, validação dos preços | Pendente |

@@ -23,9 +23,9 @@ Base de todas as branches: `final/gate-anti-varredura`, criada a partir de `main
 
 | Agente | Branch | Entrega | Arquivos que pode alterar | Não tocar |
 | --- | --- | --- | --- | --- |
-| Claude | `final/gate-anti-varredura` | Gate anti-varredura no produto, ações MCP, aba no console, recibo, documentação técnica | `packages/**`, `apps/**`, `fixtures/gate-lab/**`, `scripts/run-quality-gates.mjs`, `scripts/demo-wednesday.mjs`, `scripts/start-live-demo.mjs`, `scripts/generate-gate-receipt.mjs`, `vercel-app/src/gate-verification.json` (só gerado), `docs/GATE_ANTI_VARREDURA.md`, `docs/CLAIMS_MATRIX.md`, `PROVENANCE.md`, `docs/final/DIVISAO_DE_TRABALHO.md` | `vercel-app/**` (exceto o JSON gerado), `README.md`, `Dockerfile*`, `.github/**`, `package.json` e `package-lock.json` da raiz |
-| Kimi | `final/seo-firecrawl` | SEO, páginas estáticas, arquivos para robôs, cabeçalhos da vitrine, validação com Firecrawl | `vercel-app/**` (exceto `vercel-app/src/gate-verification.json`), `docs/final/SEO_FIRECRAWL.md`, `docs/final/firecrawl-report.md` | `packages/**`, `apps/**`, `scripts/**`, `Dockerfile*`, `README.md`, `.github/**`, `package.json`/`package-lock.json` da raiz, `PROVENANCE.md` |
-| Antigravity | `final/coolify-publico` | Servidor público e imagem para o Coolify, CI de segurança, dependências da raiz, seção de deploy no README | `scripts/serve-public.mjs`, `Dockerfile.public`, `.dockerignore`, `README.md`, `.github/**`, `package.json` e `package-lock.json` da raiz, `docs/final/COOLIFY.md` | `packages/**`, `apps/**`, `vercel-app/**`, `PROVENANCE.md` |
+| Claude | `final/gate-anti-varredura` | Gate anti-varredura no produto, ações MCP, aba no console, recibo, adapters do Linear e do Slack, validação do token OAuth no motor, limites do plano por tenant, documentação técnica | `packages/**`, `apps/**`, `fixtures/gate-lab/**`, `scripts/run-quality-gates.mjs`, `scripts/demo-wednesday.mjs`, `scripts/start-live-demo.mjs`, `scripts/generate-gate-receipt.mjs`, `vercel-app/src/gate-verification.json` (só gerado), `docs/GATE_ANTI_VARREDURA.md`, `docs/CLAIMS_MATRIX.md`, `PROVENANCE.md`, `docs/final/DIVISAO_DE_TRABALHO.md` | `vercel-app/**` (exceto o JSON gerado), `README.md`, `Dockerfile*`, `.github/**`, `package.json` e `package-lock.json` da raiz |
+| Kimi | `final/seo-firecrawl` | SEO, páginas estáticas, arquivos para robôs, cabeçalhos da vitrine, validação com Firecrawl, páginas `/precos` e `/conectar` | `vercel-app/**` (exceto `vercel-app/src/gate-verification.json`), `docs/final/SEO_FIRECRAWL.md`, `docs/final/firecrawl-report.md` | `packages/**`, `apps/**`, `scripts/**`, `Dockerfile*`, `README.md`, `.github/**`, `package.json`/`package-lock.json` da raiz, `PROVENANCE.md` |
+| Antigravity | `final/coolify-publico` | Servidor público e imagem para o Coolify, CI de segurança, dependências da raiz, seção de deploy no README, rotas OAuth públicas, variáveis do Linear e do Slack | `scripts/serve-public.mjs`, `Dockerfile.public`, `.dockerignore`, `README.md`, `.github/**`, `package.json` e `package-lock.json` da raiz, `docs/final/COOLIFY.md` | `packages/**`, `apps/**`, `vercel-app/**`, `PROVENANCE.md` |
 | Rafael | — | Servidor e contas: portas, firewall, Cloudflare, Coolify, aprovação de PRs e deploy | Servidor 94.130.12.183, Cloudflare, painel do Coolify | — |
 
 ## Claude: gate anti-varredura (Frente 5)
@@ -50,6 +50,14 @@ A fazer, nesta ordem:
    - `apps/ui` lê `/api/demo-config` e aceita MCP na mesma origem.
 4. Aba do gate no console: escada, tráfego simulado e recibo.
 5. `docs/GATE_ANTI_VARREDURA.md`, linhas novas na `CLAIMS_MATRIX.md` e no `PROVENANCE.md`.
+6. Linear e Slack (Frente 6):
+   - adapters `linear-issues` e `slack-notify` em `packages/adapters`, em `NOT_CONFIGURED` sem token;
+   - uma issue por achado, sem duplicar (chave = hash das arestas e da política);
+   - textos passam por `sanitizeOutput`;
+   - o PatchCat nunca fecha issue.
+   - Ações MCP `security.tasks.list` e `security.tasks.sync`.
+7. MCP remoto (Frente 7): o motor confere o JWT do provedor de login (`OAUTH_ISSUER`, `OAUTH_AUDIENCE`, JWKS) e lê `tenant_id` e `scope`. Sem essas variáveis, o acesso remoto fica desligado.
+8. Assinatura: o plano do tenant define serviços, análises por mês (orçamento em `costUnits`), integrações e MCP remoto. Sem plano ativo, só o LAB.
 
 ## Kimi: SEO e Firecrawl (Frente 3)
 
@@ -64,6 +72,8 @@ A fazer, nesta ordem:
 5. Página `/gate-anti-varredura`, que lê `src/gate-verification.json` (contrato abaixo) sem alterar o arquivo.
 6. Página `/desafio`: cada critério do slide do desafio com o link da evidência. O Rafael envia o PDF.
 7. Validar com Firecrawl (`map`, `crawl`, `extract`) e Lighthouse (SEO e Acessibilidade ≥ 95). Registrar em `docs/final/firecrawl-report.md`.
+8. Página `/conectar`: passo a passo para ligar o PatchCat no Claude (conector no claude.ai, Desktop, `claude mcp add --transport http`), no ChatGPT (modo desenvolvedor), no Cursor e no VS Code.
+9. Página `/precos`, com os planos Comunidade, Time, Empresa e Enterprise. Só vai ao ar depois que o Rafael aprovar os valores. Até lá, use "falar com vendas" e lista de espera.
 
 ## Antigravity: Coolify e CI (Frentes 2 e publicação)
 
@@ -92,6 +102,13 @@ A fazer, nesta ordem:
    - Healthcheck com host `127.0.0.1`.
 5. CI: `.github/workflows/security.yml` com `npm audit --audit-level=high`, gitleaks (exceção para os tokens fictícios dos testes) e CodeQL. Mais `.github/dependabot.yml`.
 6. `npm audit fix` na raiz (`cross-spawn`, `zod`, `vite`/`esbuild`), com build e testes completos depois.
+7. MCP remoto (Frente 7):
+   - publicar `/.well-known/oauth-protected-resource` e `/.well-known/oauth-authorization-server`, apontando para o provedor de login que o Rafael escolher;
+   - repassar o cabeçalho `Authorization` de `/mcp` sem alterá-lo;
+   - limite por token;
+   - `/mcp` entra no gate como rota de máquina: isenta de desafio, mas pontuada.
+8. Variáveis do Linear e do Slack (`LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`) documentadas em `docs/final/COOLIFY.md`, sem valores no repositório.
+9. Depois da final: checkout com Stripe (cartão internacional) e Asaas (Pix e boleto).
 
 ## Contratos entre os agentes
 
@@ -101,6 +118,7 @@ A fazer, nesta ordem:
 - **Gate HTTP:** `import { ScanGate, protectWithScanGate } from '@script-kitty/runtime-guardian/scan-gate'`.
   - `resolveSubject(req)` devolve `{ kind: 'session', identity }`, `{ kind: 'network', address }` ou `{ kind: 'unattributed' }`.
   - Endpoints em `/__gate/`, que nenhuma rota pode usar.
+- **Login do MCP remoto:** o proxy repassa o `Authorization` de `/mcp`. O motor confere o JWT com `OAUTH_ISSUER`, `OAUTH_AUDIENCE` e a JWKS do provedor, e lê as claims `tenant_id` e `scope`.
 - **Console em `/console/`:** o Claude entrega `UI_BASE` e a leitura de `/api/demo-config`, com o formato `{ "publicDemo": true, "mcpUrl": "/mcp", "mode": "LAB" }`.
 
 ## Ordem de integração

@@ -55,6 +55,21 @@
       "types": "./dist/kali-mcp-adapter.d.ts",
       "import": "./dist/kali-mcp-adapter.js",
       "default": "./dist/kali-mcp-adapter.js"
+    },
+    "./finding-ticket": {
+      "types": "./dist/finding-ticket.d.ts",
+      "import": "./dist/finding-ticket.js",
+      "default": "./dist/finding-ticket.js"
+    },
+    "./linear-issues-adapter": {
+      "types": "./dist/linear-issues-adapter.d.ts",
+      "import": "./dist/linear-issues-adapter.js",
+      "default": "./dist/linear-issues-adapter.js"
+    },
+    "./slack-notify-adapter": {
+      "types": "./dist/slack-notify-adapter.d.ts",
+      "import": "./dist/slack-notify-adapter.js",
+      "default": "./dist/slack-notify-adapter.js"
     }
   },
   "scripts": {

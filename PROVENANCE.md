@@ -43,6 +43,19 @@ All core **ScriptKitty Live / PatchCat / ChainBreak** TypeScript packages, deter
 
 ---
 
+### 1.3 Hack Brasil 2026 Final (post-submission, from `2026-12-12`)
+
+Work for the final starts from the final submission (`c0fafd7`). Everything built after the submission and removed on `2026-12-03` stays out. Each line names the pull request against `dev` that carries it.
+
+| Final deliverable | Workspace paths | Provenance status |
+|---|---|---|
+| **Anti-scan gate** (PR #2) | `packages/runtime-guardian/src/scan-gate/*`, `fixtures/gate-lab/*`, `scripts/generate-gate-receipt.mjs`, `vercel-app/src/gate-verification.json` | **New in the final** — ideas from Cerberus, Rafael Santos Freire's own security stack (decaying score, proof-of-work ladder, signed passes, decoys, phased modes), rewritten from scratch for this repository; no Cerberus source code copied. |
+| **Gate MCP actions** (PR #2) | `packages/security-actions/src/capabilities.ts` (`security.gate.plan`, `security.gate.verify`) | **New in the final.** |
+| **Linear and Slack task sync** (PR #2) | `packages/adapters/src/{finding-ticket,linear-issues-adapter,slack-notify-adapter}.ts`, `packages/security-actions/src/tasks.ts` | **New in the final.** |
+| **Remote MCP OAuth and subscription plans** (`final/oauth-planos`) | `packages/security-actions/src/{oauth,plans}.ts`, admission hook in `packages/security-actions/src/engine.ts` | **New in the final.** |
+| **Defensive hub, local repository review, public server, console at `/console/`, crawler discovery** (PR #1, André) | See PR #1 | **New in the final** — listed in PR #1. |
+| **SEO and Firecrawl, Coolify publication** (Kimi, Antigravity) | See their pull requests | To be added when their pull requests land. |
+
 ## 2. Repository License & Third-Party Dependency Audit
 
 ### 2.1 First-Party License

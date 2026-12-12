@@ -1,6 +1,9 @@
 // The worker owns both the calculation and verification. Only the outcome reaches the page.
 importScripts('/__pow/sha256.js');
-self.onmessage = async ({ data }) => {
+self.onmessage = async (event) => {
+  // Dedicated workers can receive an empty origin from their owning page.
+  if (event.origin !== '' && event.origin !== self.location.origin) return;
+  const { data } = event;
   try {
     const { challenge, bits } = data;
     if (!Number.isInteger(bits) || bits < 14 || bits > 28 || typeof challenge !== 'string')

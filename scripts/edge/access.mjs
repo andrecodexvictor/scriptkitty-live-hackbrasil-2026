@@ -1,3 +1,4 @@
+import { rateLimit } from 'express-rate-limit';
 import express from 'express';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +48,14 @@ function decoys() {
       clearInterval(timer);
     });
   };
+}
+
+// Limit expensive routes independently, using the identity already resolved by the edge.
+export function routeLimit() {
+  return rateLimit({
+    windowMs: 60_000, limit: 180, legacyHeaders: false,
+    keyGenerator: (_req, res) => res.locals.visit.origin.key,
+  });
 }
 
 export function accessControl(env = process.env) {
@@ -108,8 +117,9 @@ export function accessControl(env = process.env) {
       activeBans: [...table.clients.values()].filter((r) => r.until > Date.now()).length,
     }),
   );
-  api.get('/__pow/worker.js', (req, res) => res.sendFile(worker, { cacheControl: false }));
-  api.get('/__pow/sha256.js', (req, res) => res.sendFile(wasm, { cacheControl: false }));
+  const assetLimit = routeLimit();
+  api.get('/__pow/worker.js', assetLimit, (req, res) => res.sendFile(worker, { cacheControl: false }));
+  api.get('/__pow/sha256.js', assetLimit, (req, res) => res.sendFile(wasm, { cacheControl: false }));
   api.post('/__pow/verify', express.json({ limit: 2048, inflate: false }), (req, res) => {
     const { state, identity } = res.locals.visit;
     const { challenge, counter } = req.body ?? {};

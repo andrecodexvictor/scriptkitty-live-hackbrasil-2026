@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { constants, openSync, closeSync, fstatSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import entries from '../skills/coverage.json' with { type: 'json' };
 
@@ -21,8 +21,14 @@ test('each installed directory has a unique selector and a matching SKILL.md', (
     assert.ok(title.trim() && category.trim() && skill.length <= 64, skill);
     assert.ok(lstatSync(new URL(skill, pack)).isDirectory(), skill);
     const url = new URL(skill + '/SKILL.md', pack);
-    assert.ok(lstatSync(url).isFile(), skill);
-    const content = readFileSync(url, 'utf8').replaceAll('\r\n', '\n');
+    const file = openSync(url, constants.O_RDONLY | constants.O_NOFOLLOW);
+    let content;
+    try {
+      assert.ok(fstatSync(file).isFile(), skill);
+      content = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+    } finally {
+      closeSync(file);
+    }
     // The pack uses simple single-line YAML fields, safe for clients without a YAML library.
     const header = /^---\nname: (.+)\ndescription: (.+)\n---\n\n# .+/u.exec(content);
     assert.equal(header?.[1], skill, skill);

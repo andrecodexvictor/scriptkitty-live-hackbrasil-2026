@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import * as securityActions from '@script-kitty/security-actions';
 import { agentCatalog } from './edge/agent-catalog.mjs';
-import { accessControl } from './edge/access.mjs';
+import { accessControl, routeLimit } from './edge/access.mjs';
 
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
 
@@ -156,10 +156,11 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
     }
     next();
   });
+  const requestLimit = routeLimit();
   api
     .route('/')
-    .post(express.json({ limit, inflate: false }), forward)
-    .delete(forward)
+    .post(requestLimit, express.json({ limit, inflate: false }), forward)
+    .delete(requestLimit, forward)
     // Streamable HTTP permits 405 when the server does not push unsolicited events.
     .get((req, res) => {
       // The SDK checks for an optional SSE stream on every new session.

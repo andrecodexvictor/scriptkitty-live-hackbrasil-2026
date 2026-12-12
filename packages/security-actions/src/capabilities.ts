@@ -28,6 +28,7 @@ import {
   type IntegrationsOptions,
   type TaskRecord,
 } from './tasks.js';
+import type { PlanLedger } from './plans.js';
 import {
   analyzeFixture,
   ChainBreakError,
@@ -124,6 +125,8 @@ export interface CreateSecurityActionEngineOptions {
   gateInventoriesDir?: string;
   /** Optional configuration for status reporting only. LAB never contacts external services. */
   integrations?: IntegrationsOptions;
+  /** Subscription plans per tenant. When set, remote access, monthly budget and integrations follow the plan. */
+  plans?: PlanLedger;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -346,7 +349,7 @@ const TasksSyncInputSchema = z
   .strict();
 
 const IntegrationStateSchema = z.enum(['BLOCKED_IN_LAB', 'NOT_CONFIGURED']);
-const NotifyOutcomeSchema = z.object({ state: IntegrationStateSchema });
+const NotifyOutcomeSchema = z.object({ state: IntegrationStateSchema.or(z.literal('PLAN_NOT_INCLUDED')) });
 const TaskRecordSchema = z.object({
   fingerprint: z.string(),
   severity: z.enum(['P0', 'P1', 'P2', 'P3']),
@@ -360,8 +363,8 @@ const TaskRecordSchema = z.object({
 
 const TasksSyncOutputSchema = z.object({
   analysisId: z.string(),
-  tasks: z.array(TaskRecordSchema.extend({ linearResult: NotifyOutcomeSchema, slackResult: NotifyOutcomeSchema })),
-  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  tasks: z.array(TaskRecordSchema.extend({ linearResult: NotifyOutcomeSchema, slackResult: NotifyOutcomeSchema, emailResult: NotifyOutcomeSchema })),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema, email: IntegrationStateSchema }),
   closesIssues: z.literal(false),
   mode: z.literal('LAB'),
   mergeAllowed: z.literal(false),
@@ -371,7 +374,7 @@ const TasksSyncOutputSchema = z.object({
 const TasksListOutputSchema = z.object({
   tasks: z.array(TaskRecordSchema.extend({ linearState: z.string().nullable() })),
   pending: z.number().int().nonnegative(),
-  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema, email: IntegrationStateSchema }),
   mode: z.literal('LAB'),
 });
 
@@ -880,7 +883,7 @@ export function createSecurityActionRuntime(
       idempotent: true,
       openWorld: false,
     },
-    async run() {
+    async run(_input, ctx) {
       const jevStatus: 'LIVE' | 'NOT_CONFIGURED' =
         options.jevProvider?.mode === 'LIVE' || options.typesafeClient
           ? 'LIVE'
@@ -940,6 +943,9 @@ export function createSecurityActionRuntime(
             actions: [...KALI_LAB_ACTION_IDS],
             externalExecution: false,
           },
+          plan: options.plans
+            ? { enforced: true, ...options.plans.usage(ctx.tenantId) }
+            : { enforced: false, mode: 'LAB' },
           taskIntegrations: {
             ...tasks.integrations,
             externalExecution: false,
@@ -1696,6 +1702,8 @@ export function createSecurityActionRuntime(
       try {
         const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
         const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
+        // Plans without integrations keep tasks local: nothing leaves for Linear, Slack or email.
+        const excluded = options.plans && !options.plans.integrationsAllowed(ctx.tenantId);
         for (const path of analysis.paths) {
           const ticket = ticketFromPath(ctx.tenantId, path, analysis);
           const previous = tasks.registry.get(ctx.tenantId, ticket.fingerprint);
@@ -1712,8 +1720,9 @@ export function createSecurityActionRuntime(
           tasks.registry.put(ctx.tenantId, record);
           synced.push({
             ...record,
-            linearResult: { state: tasks.integrations.linear },
-            slackResult: { state: tasks.integrations.slack },
+            linearResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.linear },
+            slackResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.slack },
+            emailResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.email },
           });
         }
         return {
@@ -1782,6 +1791,7 @@ export function createSecurityActionRuntime(
     defaultTimeoutMs: options.defaultTimeoutMs,
     defaultMaxCostUnits: options.defaultMaxCostUnits,
     onAuditEvent: options.onAuditEvent,
+    ...(options.plans ? { admit: (request) => options.plans!.admit(request) } : {}),
   });
 
   return {

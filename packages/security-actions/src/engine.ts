@@ -121,6 +121,15 @@ export interface EngineOptions {
   defaultMaxCostUnits?: number;
   maxAuditEntries?: number;
   onAuditEvent?: (entry: AuditLogEntry) => void;
+  /**
+   * Optional admission check after scopes and the per-call budget (e.g. subscription plan limits).
+   * A refusal never reaches the capability.
+   */
+  admit?: (request: {
+    capabilityId: string;
+    costUnits: number;
+    principal: AuthPrincipal;
+  }) => { allowed: true } | { allowed: false; code: 'FORBIDDEN' | 'BUDGET_EXCEEDED'; reason: string };
 }
 
 export interface CapabilitySummary {
@@ -409,6 +418,12 @@ export function createEngine(options: EngineOptions): SecurityActionEngine {
             { correlationId }
           )
         );
+      }
+
+      // Plan limits (remote access, monthly budget) when the runtime enforces subscriptions
+      const admission = options.admit?.({ capabilityId: cap.id, costUnits, principal });
+      if (admission && !admission.allowed) {
+        return emitError(new ActionEngineError(admission.code, admission.reason, { correlationId }));
       }
 
       const rawTimeout =

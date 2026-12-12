@@ -61,6 +61,7 @@ jobs:
         run: |
           node --test packages/adapters/tests/notify.test.mts
           node --test --test-name-pattern='Task fingerprints|Tasks|Anti-scan gate' packages/security-actions/tests/security-actions.test.mts
+          node --test packages/security-actions/tests/oauth-plans.test.mts
           node scripts/generate-gate-receipt.mjs
           git diff --exit-code -- vercel-app/src/gate-verification.json
 

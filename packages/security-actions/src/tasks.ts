@@ -11,19 +11,35 @@ import {
 } from '../../adapters/dist/finding-ticket.js';
 import type { LinearIssuesConfig } from '../../adapters/dist/linear-issues-adapter.js';
 import type { SlackNotifyConfig } from '../../adapters/dist/slack-notify-adapter.js';
+import { isEmailAddress, type ResendEmailConfig } from '../../adapters/dist/resend-email-adapter.js';
 
 export interface IntegrationsOptions {
   linear?: LinearIssuesConfig;
   slack?: SlackNotifyConfig;
+  email?: ResendEmailConfig;
 }
 
-/** Reads LINEAR_API_KEY, LINEAR_TEAM_ID, LINEAR_REVIEW_STATE_ID, SLACK_BOT_TOKEN and SLACK_CHANNEL_ID. */
+/**
+ * Reads LINEAR_API_KEY, LINEAR_TEAM_ID, LINEAR_REVIEW_STATE_ID, SLACK_BOT_TOKEN, SLACK_CHANNEL_ID,
+ * RESEND_API_KEY, RESEND_FROM, RESEND_TO (comma-separated) and RESEND_REPLY_TO.
+ */
 export function integrationsFromEnv(env: NodeJS.ProcessEnv = process.env): IntegrationsOptions {
   const value = (name: string) => env[name]?.trim() || undefined;
   return {
     linear: { apiKey: value('LINEAR_API_KEY'), teamId: value('LINEAR_TEAM_ID'), reviewStateId: value('LINEAR_REVIEW_STATE_ID') },
     slack: { botToken: value('SLACK_BOT_TOKEN'), channelId: value('SLACK_CHANNEL_ID') },
+    email: {
+      apiKey: value('RESEND_API_KEY'),
+      from: value('RESEND_FROM'),
+      to: value('RESEND_TO')?.split(',').map((address) => address.trim()).filter(Boolean),
+      replyTo: value('RESEND_REPLY_TO'),
+    },
   };
+}
+
+function emailConfigured(email: ResendEmailConfig | undefined): boolean {
+  const to = email?.to ?? [];
+  return Boolean(email?.apiKey) && isEmailAddress(email?.from) && to.length > 0 && to.every(isEmailAddress);
 }
 
 export interface FindingPathLike {
@@ -121,6 +137,7 @@ export function createTaskIntegrations(options: IntegrationsOptions = {}) {
     integrations: {
       linear: state(Boolean(options.linear?.apiKey && options.linear.teamId)),
       slack: state(Boolean(options.slack?.botToken && options.slack.channelId)),
+      email: state(emailConfigured(options.email)),
     },
     registry: new TaskRegistry(),
   };

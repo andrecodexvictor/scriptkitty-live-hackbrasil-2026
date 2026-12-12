@@ -4,6 +4,8 @@ import {
   fingerprintFinding,
   LinearIssuesAdapter,
   renderTicketMarkdown,
+  ResendEmailAdapter,
+  isEmailAddress,
   SlackNotifyAdapter,
   type FindingTicket,
 } from '../dist/index.js';
@@ -143,4 +145,70 @@ test('Slack retries failed alerts, coalesces concurrent calls and skips only suc
   assert.equal(attempts, 2);
   assert.equal((await slack.notifyFinding({ ...ticket, fingerprint: fingerprintFinding(['other']) })).state, 'SENT');
   assert.equal(attempts, 3);
+});
+
+test('Resend email: one email per finding, idempotency key, redaction, retry after failure', async () => {
+  const sent: Array<{ auth: string | null; key: string | null; body: any }> = [];
+  let failNext = true;
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    const headers = new Headers(init.headers);
+    if (failNext) {
+      failNext = false;
+      return new Response(JSON.stringify({ name: 'rate_limit_exceeded', message: 'Too many requests' }), { status: 429 });
+    }
+    sent.push({ auth: headers.get('authorization'), key: headers.get('idempotency-key'), body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify({ id: `email-${sent.length}` }), { status: 200 });
+  }) as typeof fetch;
+  const email = new ResendEmailAdapter({
+    apiKey: 're_test_key', from: 'PatchCat <alertas@scriptkitty.test>', to: ['seguranca@empresa.test'], fetchImpl,
+  });
+  assert.equal(email.state, 'CONFIGURED');
+  const leaky = { ...ticket, title: 'rota\r\nBcc: atacante@evil.test', summary: 'chave AKIAABCDEFGHIJKLMNOP vazou' };
+
+  const failed = await email.notifyFinding(leaky, 'https://linear.app/x/issue/SEC-1');
+  assert.equal(failed.state, 'ERROR');
+  const ok = await email.notifyFinding(leaky, 'https://linear.app/x/issue/SEC-1');
+  assert.equal(ok.state, 'SENT');
+  assert.deepEqual(await email.notifyFinding(leaky), { state: 'SKIPPED' });
+  assert.equal(sent.length, 1);
+
+  const [first] = sent;
+  assert.equal(first.auth, 'Bearer re_test_key');
+  assert.equal(first.key, `finding-${ticket.fingerprint}`);
+  assert.deepEqual(first.body.to, ['seguranca@empresa.test']);
+  assert.ok(!/[\r\n]/.test(first.body.subject));
+  assert.ok(!JSON.stringify(first.body).includes('AKIAABCDEFGHIJKLMNOP'));
+  assert.ok(first.body.text.includes('SEC-1'));
+  assert.ok(!first.body.html.includes('<script'));
+
+  const verified = await email.notifyVerified('rota corrigida', 'rotas 1 → 0', 'https://linear.app/x/issue/SEC-1');
+  assert.equal(verified.state, 'SENT');
+  assert.ok(sent[1].key?.startsWith('verified-'));
+});
+
+test('Resend email stays NOT_CONFIGURED without key, sender or valid recipients, and needs https', async () => {
+  let called = false;
+  const fetchImpl = (async () => {
+    called = true;
+    return new Response('{}');
+  }) as typeof fetch;
+  assert.equal(new ResendEmailAdapter({ from: 'a@b.test', to: ['c@d.test'], fetchImpl }).state, 'NOT_CONFIGURED');
+  assert.equal(new ResendEmailAdapter({ apiKey: 'k', to: ['c@d.test'], fetchImpl }).state, 'NOT_CONFIGURED');
+  assert.equal(new ResendEmailAdapter({ apiKey: 'k', from: 'a@b.test', to: ['not-an-address'], fetchImpl }).state, 'NOT_CONFIGURED');
+  assert.equal(new ResendEmailAdapter({ apiKey: 'k', from: 'a@b.test', to: Array(51).fill('c@d.test'), fetchImpl }).state, 'NOT_CONFIGURED');
+  assert.deepEqual(await new ResendEmailAdapter({ fetchImpl }).notifyFinding(ticket), { state: 'NOT_CONFIGURED' });
+  assert.equal(called, false);
+  assert.equal(isEmailAddress('PatchCat <alertas@scriptkitty.test>'), true);
+  assert.equal(isEmailAddress('x\r\nBcc: y@z.test'), false);
+  assert.throws(() => new ResendEmailAdapter({ endpoint: 'http://api.resend.com/emails' }), /https/);
+});
+
+test('Email address validation stays linear on adversarial input (CodeQL js/polynomial-redos)', () => {
+  const started = performance.now();
+  assert.equal(isEmailAddress('! <!@!.' + '!.'.repeat(50_000)), false);
+  assert.equal(isEmailAddress('!@!.' + '!.'.repeat(50_000)), false);
+  assert.ok(performance.now() - started < 100);
+  assert.equal(isEmailAddress('a@-b.co'), false);
+  assert.equal(isEmailAddress('<a@b.co>'), false);
 });

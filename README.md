@@ -88,9 +88,9 @@ Para publicar a vitrine (`/`), o console interativo (`/console/`) e os endpoints
 2. Defina o arquivo de build como `/Dockerfile.live` e a porta exposta como `8080` (com `HOST=::`, pois o Alpine resolve `localhost` como IPv6).
 3. Configure os **Domínios** como `http://scriptkitty.live` e `http://www.scriptkitty.live` (use `http://`: o Nginx Proxy Manager termina o TLS na borda; configurar `https://` diretamente no Coolify causa loop de redirecionamento).
 4. Configure o **Healthcheck** em HTTP com host `127.0.0.1`, porta `8080` e caminho `/healthz`.
-5. Defina variáveis opcionais de OAuth remoto (`OAUTH_ISSUER`, `OAUTH_AUDIENCE`, `OAUTH_JWKS_URL`, `PUBLIC_BASE_URL`), Linear (`LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `LINEAR_REVIEW_STATE_ID`) e Slack (`SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`) somente no painel do Coolify — sem segredos no repositório.
+5. Para habilitar OAuth no MCP, configure `OAUTH_ISSUER`, `OAUTH_AUDIENCE`, `OAUTH_JWKS_URL` e `OAUTH_TENANT_PLANS`. O LAB mantém Linear e Slack desligados.
 
-Veja o roteiro completo de operação, proxies confiáveis (`TRUSTED_PROXY_CIDRS` / `198.51.100.1`), CI de segurança e validação local em [`docs/final/COOLIFY.md`](docs/final/COOLIFY.md).
+Veja o [guia de configuração e testes do Coolify](docs/final/COOLIFY.md).
 
 ## 1. The Problem
 

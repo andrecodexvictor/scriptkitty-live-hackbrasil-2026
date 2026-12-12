@@ -1,32 +1,18 @@
-# Publicação no Coolify e Operação Pública (`LAB`)
+# ScriptKitty Live no Coolify
 
-Este guia documenta a publicação em porta única sobre o servidor do PR #1 ([`scripts/serve-public-demo.mjs`](../../scripts/serve-public-demo.mjs)), a imagem endurecida ([`Dockerfile.live`](../../Dockerfile.live)), o gate anti-varredura, o OAuth para MCP remoto, as variáveis de Linear/Slack e a esteira de segurança em CI.
+O servidor roda em LAB. O contêiner entrega a vitrine, o console e duas rotas MCP. O serviço público usa somente as oito ferramentas sintéticas autorizadas em `scripts/edge/agent-catalog.mjs`. Não configure credenciais do Linear, Slack ou do hub privado nesta imagem.
 
-> [!IMPORTANT]
-> O serviço público permanece travado em modo **`LAB`** (`productionTested: false`, `mergeAllowed: false`, `deployAllowed: false`, `autoApplyAllowed: false`, `externalExecution: false`). Integrações sem credenciais configuradas respondem em falha fechada (`NOT_CONFIGURED`). Na demo pública, `security.tasks.sync` e `security.kali.*` permanecem fora do catálogo.
+## 1. Rotas
 
----
+| Rota | Comportamento |
+| --- | --- |
+| `/healthz` | Responde 200, sem passar pelo gate de borda |
+| `/` e `/console/` | Vitrine e console |
+| `/mcp` | Demo pública sem token ou sessão OAuth com Bearer quando configurado |
+| `/agent/mcp` | Demo pública com nomes portáveis para agentes |
+| `/.well-known/oauth-protected-resource` e `/.well-known/oauth-authorization-server` | Metadados de descoberta ou 503 quando OAuth está desligado |
 
-## 1. Arquitetura em porta única (`scripts/serve-public-demo.mjs`)
-
-O contêiner expõe uma única porta HTTP (`8080`, `HOST=::` porque o Alpine resolve `localhost` como IPv6):
-
-| Rota | Origem / Comportamento | Proteção |
-| --- | --- | --- |
-| `GET /healthz` | Liveness probe (`200 text/plain`, `Cache-Control: no-store`) | Isenta do gate anti-varredura |
-| `GET /` e arquivos de descoberta | `vercel-app/dist` (`robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, `index.md`, páginas pré-renderizadas e vídeo MP4 com `Range`) | `protectWithScanGate` (`OBSERVE` por padrão); arquivos para robôs passam sem pontuar |
-| `GET /console/` | `apps/ui/dist` compilado com `UI_BASE=/console/` (`/console` redireciona `301` para `/console/`) | `protectWithScanGate` |
-| `GET /api/demo-config` | `{ "publicDemo": true, "mode": "LAB", "mcpUrl": "/mcp", "agentUrl": "/agent/mcp", ... }` | Sem vazamento de token |
-| `POST` / `DELETE /mcp` e `/agent/mcp` | Proxy para servidores MCP Streamable HTTP em `127.0.0.1` | Rota de máquina no gate (isenta de desafio PoW, mas pontuada e limitada no teto); corpo até `64 KiB`; lista fechada (sem `security.kali.*` nem `security.tasks.sync`); repasse intacto de `Authorization` + limite por token no modo OAuth remoto |
-| `GET /.well-known/oauth-protected-resource` e `/.well-known/oauth-authorization-server` | Metadados RFC 9728 / RFC 8414 apontando para `OAUTH_ISSUER` | Falha fechada `503 NOT_CONFIGURED` quando `OAUTH_ISSUER` não está definido |
-
-### Resolução de sujeito no Gate Anti-Varredura
-
-- O modo inicial padrão é `SCAN_GATE_MODE=OBSERVE`.
-- `CF-Connecting-IP` só é aceito quando o IP do salto anterior (`req.socket.remoteAddress`) pertence a `TRUSTED_PROXY_CIDRS` (proxies controlados pela equipe).
-- Conexões vindas do Nginx Proxy Manager (`198.51.100.1`, configurável via `NPM_PROXY_CIDRS`) resolvem para `{ kind: "unattributed" }` (falha fechada, sem confiar em cabeçalhos forjáveis).
-
----
+Ambas as rotas MCP aceitam POST e DELETE. O GET opcional de eventos retorna 405. A versão estática da Vercel não inclui o servidor MCP.
 
 ## 2. Roteiro do painel Coolify
 
@@ -41,64 +27,34 @@ O contêiner expõe uma única porta HTTP (`8080`, `HOST=::` porque o Alpine res
 
 ---
 
-## 3. Variáveis de ambiente
+## 3. Variáveis
 
-Nenhum segredo fica versionado no repositório. Configure apenas no painel do Coolify:
+A imagem usa `CERBERUS_MODE=observe`. O gate em `scripts/edge/` aceita `observe`, `suspect`, `all` e `off`. Configure `CERBERUS_TRUSTED_PROXIES` apenas com os CIDRs dos proxies sob seu controle. O limite geral `PUBLIC_RATE_LIMIT` começa em 180 requisições por minuto. `MCP_TOKEN_RATE_LIMIT` começa em 60 por credencial OAuth. As rotas de transporte e os arquivos do worker também têm limite de 180 por minuto por origem.
 
-### Núcleo e Gate Anti-Varredura
+### OAuth opcional
 
-| Variável | Padrão | Descrição |
-| --- | --- | --- |
-| `HOST` | `::` (no contêiner) | Endereço de bind dual-stack no Alpine |
-| `PORT` | `8080` | Porta HTTP única |
-| `SCAN_GATE_MODE` | `OBSERVE` | Modo do gate: `OBSERVE`, `SUSPECT` ou `ALL` |
-| `SCAN_GATE_KEY_HEX` | *(gerada no boot)* | Chave HMAC em hex (mín. 32 bytes / 64 caracteres hex) |
-| `TRUSTED_PROXY_CIDRS` | *(vazio)* | CIDRs separados por vírgula de proxies da equipe autorizados a fornecer `CF-Connecting-IP` |
-| `NPM_PROXY_CIDRS` | `198.51.100.1/32` | CIDRs do Nginx Proxy Manager tratados como `unattributed` |
-| `PUBLIC_HTTPS` | *(vazio)* | Defina `true` atrás de TLS para marcar cookies de passe como `Secure` |
-| `MCP_TOKEN_RATE_LIMIT` | `60` | Limite de requisições por minuto por token OAuth em `/mcp` |
+| Variável | Exemplo fictício |
+| --- | --- |
+| `OAUTH_ISSUER` | `https://login.example.org/team/` |
+| `OAUTH_AUDIENCE` | `https://demo.example.org/mcp` |
+| `OAUTH_JWKS_URL` | `https://login.example.org/team/keys` |
+| `OAUTH_TENANT_PLANS` | `{"acme":"team","demo":"community"}` |
+| `PUBLIC_BASE_URL` | `https://demo.example.org` (opcional, usa a origem da audiência por padrão) |
 
-### MCP Remoto com OAuth (Frente 7)
+Preserve a barra final do emissor conforme a declaração `iss`. Use HTTPS. Ajuste `OAUTH_AUTHORIZATION_ENDPOINT`, `OAUTH_TOKEN_ENDPOINT` e `OAUTH_REGISTRATION_ENDPOINT` conforme o provedor. Os padrões dos dois primeiros usam os caminhos `/authorize` e `/oauth/token` do emissor.
 
-Sem `OAUTH_ISSUER`, `/.well-known/oauth-*` responde `503 NOT_CONFIGURED` e `/mcp` permanece exclusivamente no modo demo pública.
+O mapa associa a declaração `tenant_id` ao plano. `team`, `business` e `enterprise` permitem acesso remoto. `community` e tenants ausentes ficam sem acesso remoto. O identificador `payments-lab` é reservado. Configuração incompleta ou sem plano elegível mantém a descoberta desligada. JSON inválido ou plano desconhecido impede a inicialização. Os contadores ficam na memória do processo e reiniciam com ele. Não use esses contadores para faturamento.
 
-| Variável | Obrigatória para OAuth | Descrição |
-| --- | --- | --- |
-| `OAUTH_ISSUER` | Sim | URL `https://` do provedor de login escolhido pela equipe |
-| `OAUTH_AUDIENCE` | Recomendada | Audience esperada no JWT (padrão: `${PUBLIC_BASE_URL}/mcp`) |
-| `OAUTH_JWKS_URL` | Recomendada | URL JWKS do provedor (padrão: `${OAUTH_ISSUER}/.well-known/jwks.json`) |
-| `PUBLIC_BASE_URL` | Recomendada | URL pública base (`https://scriptkitty.live`; usa `SITE_ORIGIN` como fallback) |
-| `OAUTH_AUTHORIZATION_ENDPOINT` | Opcional | Sobrescreve `${OAUTH_ISSUER}/authorize` |
-| `OAUTH_TOKEN_ENDPOINT` | Opcional | Sobrescreve `${OAUTH_ISSUER}/oauth/token` |
-| `OAUTH_REGISTRATION_ENDPOINT` | Opcional | Endpoint DCR, quando suportado |
+## 4. Verificação local
 
-### Integrações Linear e Slack (Frente 6)
-
-Os adapters operam em `NOT_CONFIGURED` sem credenciais. Nunca commite valores reais.
-
-| Variável | Integração | Descrição |
-| --- | --- | --- |
-| `LINEAR_API_KEY` | Linear | Chave de API com permissão para listar/criar issues no time alvo (o PatchCat nunca fecha issues) |
-| `LINEAR_TEAM_ID` | Linear | ID do time no Linear |
-| `LINEAR_REVIEW_STATE_ID` | Linear (opcional) | ID do estado de revisão após verificação do fix em LAB |
-| `SLACK_BOT_TOKEN` | Slack | Bot User OAuth Token (`xoxb-...`) com escopo `chat:write` |
-| `SLACK_CHANNEL_ID` | Slack | ID do canal de alertas no Slack |
-
----
-
-## 4. Esteira de segurança em CI
-
-- [`.github/workflows/security.yml`](../../.github/workflows/security.yml): `npm audit --audit-level=high` (raiz e `vercel-app`), `gitleaks` (com [`.github/gitleaks.toml`](../../.github/gitleaks.toml) para tokens fictícios de teste) e **CodeQL** (`javascript-typescript`).
-- [`.github/dependabot.yml`](../../.github/dependabot.yml): atualizações semanais para npm (`/`, `/vercel-app`) e GitHub Actions.
-- **Dependências da raiz (`npm audit fix`):** a vulnerabilidade crítica de `cross-spawn` foi eliminada no `package-lock.json` da raiz. As pendências restantes de `vite`/`esbuild` (`apps/ui`, `vercel-app`) e `zod` (`<4.6.6`, migração major v3 → v4 em `packages/**`) exigem atualização coordenada nos respectivos workspaces.
-
----
-
-## 5. Verificação local
+Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instaladas.
 
 ```sh
-UI_BASE=/console/ npm run build
-npm --prefix vercel-app run build
-npm run typecheck --workspaces --if-present
-npm run test:public
+npm run audit:local
+node --test packages/security-actions/tests/oauth-plans.test.mts
+npm audit --audit-level=high
+npm --prefix vercel-app audit --audit-level=high
+docker build -f Dockerfile.live -t scriptkitty-live:lab .
 ```
+
+Confira também Gitleaks, CodeQL e os testes HTTP no CI. O teste com login real depende da configuração do provedor externo.

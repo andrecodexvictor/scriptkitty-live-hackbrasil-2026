@@ -6,7 +6,7 @@
  * Without an API key and team id the adapter reports NOT_CONFIGURED and sends nothing.
  */
 
-import { withTimeout } from './execution-boundary.js';
+import { sanitizeOutput, withTimeout } from './execution-boundary.js';
 import {
   assertHttpsEndpoint,
   fingerprintMarker,
@@ -96,7 +96,7 @@ export class LinearIssuesAdapter {
       const data = await this.graphql<{ issueCreate: { success: boolean; issue: LinearIssueRef } }>(CREATE_ISSUE, {
         input: {
           teamId: this.config.teamId,
-          title: `[${ticket.severity}] ${ticket.title}`.slice(0, 250),
+          title: `[${ticket.severity}] ${sanitizeOutput(ticket.title)}`.slice(0, 250),
           description: renderTicketMarkdown(ticket),
           priority: LINEAR_PRIORITY[ticket.severity],
         },
@@ -116,7 +116,10 @@ export class LinearIssuesAdapter {
       if (!issue) return { state: 'ERROR', error: `No issue for ${fingerprintMarker(fingerprint)}` };
       await this.comment(issue.id, note);
       if (this.config.reviewStateId) {
-        await this.graphql(MOVE_ISSUE, { id: issue.id, input: { stateId: this.config.reviewStateId } });
+        const moved = await this.graphql<{ issueUpdate: { success: boolean } }>(
+          MOVE_ISSUE, { id: issue.id, input: { stateId: this.config.reviewStateId } }
+        );
+        if (!moved.issueUpdate.success) throw new Error('issueUpdate returned success=false');
       }
       return { state: 'SENT', issue };
     } catch (err) {
@@ -148,7 +151,7 @@ export class LinearIssuesAdapter {
   }
 
   private async comment(issueId: string, body: string): Promise<void> {
-    const data = await this.graphql<{ commentCreate: { success: boolean } }>(CREATE_COMMENT, { input: { issueId, body } });
+    const data = await this.graphql<{ commentCreate: { success: boolean } }>(CREATE_COMMENT, { input: { issueId, body: sanitizeOutput(body) } });
     if (!data.commentCreate.success) throw new Error('commentCreate returned success=false');
   }
 

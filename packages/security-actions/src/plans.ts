@@ -84,9 +84,15 @@ export class PlanLedger {
   private readonly assignments = new Map<string, PlanId>();
   private readonly used = new Map<string, number>();
   private readonly now: () => Date;
+  private readonly unmetered: ReadonlySet<string>;
 
-  constructor(options: { assignments?: Record<string, PlanId>; now?: () => Date } = {}) {
+  /**
+   * `unmeteredTenants`: operator-owned LAB tenants (e.g. the public demo) whose local principals are
+   * not charged. Remote (OAuth) principals of those tenants are still checked against their plan.
+   */
+  constructor(options: { assignments?: Record<string, PlanId>; now?: () => Date; unmeteredTenants?: string[] } = {}) {
     this.now = options.now ?? (() => new Date());
+    this.unmetered = new Set(options.unmeteredTenants ?? []);
     for (const [tenantId, planId] of Object.entries(options.assignments ?? {})) this.assign(tenantId, planId);
   }
 
@@ -119,9 +125,11 @@ export class PlanLedger {
       return { allowed: false, code: 'FORBIDDEN', reason: 'Invalid cost units' };
     }
     const plan = this.planFor(request.principal.tenantId);
-    if (request.principal.roles.includes(REMOTE_CLIENT_ROLE) && !plan.remoteMcp) {
+    const remote = request.principal.roles.includes(REMOTE_CLIENT_ROLE);
+    if (remote && !plan.remoteMcp) {
       return { allowed: false, code: 'FORBIDDEN', reason: `Plan ${plan.name} does not include remote MCP access` };
     }
+    if (!remote && this.unmetered.has(request.principal.tenantId)) return { allowed: true };
     const key = `${request.principal.tenantId}:${this.month()}`;
     const used = this.used.get(key) ?? 0;
     if (plan.monthlyCostUnits !== null && used + request.costUnits > plan.monthlyCostUnits) {

@@ -7,8 +7,14 @@ export function proofValid(challenge, counter, bits) {
     .readUInt32BE();
   return Math.clz32(word) >= bits;
 }
+// Spent nonces must be kept until they expire (replay protection), so the store is bounded per
+// identity first: one client solving many cheap proofs exhausts its own quota, not everyone's.
+const SPENT_PER_IDENTITY = 64;
+const SPENT_TOTAL = 200_000;
+
 export class Proofs {
   spent = new Map();
+  owners = new Map();
   constructor(secret, clock = Date.now) {
     this.key = secret || randomBytes(32);
     this.clock = clock;
@@ -28,7 +34,13 @@ export class Proofs {
     return encoded + '.' + this.sign(encoded);
   }
   prune() {
-    for (const [nonce, expires] of this.spent) if (expires <= this.clock()) this.spent.delete(nonce);
+    for (const [nonce, { expires, owner }] of this.spent) {
+      if (expires > this.clock()) continue;
+      this.spent.delete(nonce);
+      const left = this.owners.get(owner) - 1;
+      if (left > 0) this.owners.set(owner, left);
+      else this.owners.delete(owner);
+    }
   }
   valid(token, type, identity, level, consume = false) {
     if (typeof token !== 'string' || token.length > 512) return false;
@@ -53,8 +65,10 @@ export class Proofs {
     )
       return false;
     if (consume || (strength === 5 && purpose === 'pass')) {
-      if (this.spent.size >= 20000) return false;
-      this.spent.set(nonce, expires);
+      const used = this.owners.get(binding) ?? 0;
+      if (used >= SPENT_PER_IDENTITY || this.spent.size >= SPENT_TOTAL) return false;
+      this.spent.set(nonce, { expires, owner: binding });
+      this.owners.set(binding, used + 1);
     }
     return true;
   }

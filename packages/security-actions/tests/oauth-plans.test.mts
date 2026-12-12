@@ -114,6 +114,54 @@ test('OAuth denies missing plans and expired keys when the provider is offline',
   assert.equal(await auth(token), null);
 });
 
+test('OAuth: concurrent requests share one JWKS fetch and cached keys keep answering during renewal', async () => {
+  let time = NOW;
+  let fetches = 0;
+  let release: () => void = () => {};
+  const fetchImpl = (async () => {
+    fetches += 1;
+    if (fetches > 1) await new Promise<void>((resolve) => { release = resolve; });
+    return Response.json(jwks);
+  }) as typeof fetch;
+  const auth = createOAuthAuthenticator({
+    issuer: ISSUER, audience: AUDIENCE, jwksUrl: 'https://login.example.test/keys', jwksCacheMs: 10_000,
+    fetchImpl, now: () => time,
+  }, { plans: teamPlans() });
+  const token = jwt(base());
+  // Cold start: every concurrent caller waits on the same fetch instead of getting 401.
+  const cold = await Promise.all([auth(token), auth(token), auth(token)]);
+  assert.ok(cold.every(Boolean));
+  assert.equal(fetches, 1);
+  // At 80% of the TTL a renewal starts; cached keys answer without waiting for it.
+  time += 8_000;
+  const during = await Promise.all([auth(token), auth(token)]);
+  assert.ok(during.every(Boolean));
+  assert.equal(fetches, 2);
+  release();
+});
+
+test('Engine refuses remote principals when the runtime has no plan enforcement', async () => {
+  const runtime = createSecurityActionRuntime({ fixturesDir: FIXTURES_DIR });
+  const remote: AuthPrincipal = { principalId: 'oauth:user-123', tenantId: 'acme-pay', roles: ['oauth-client'], scopes: ['security:status'] };
+  try {
+    await assert.rejects(
+      runtime.engine.invoke('security.status', {}, { principal: remote, source: 'test' }),
+      (err: unknown) => err instanceof ActionEngineError && err.code === 'FORBIDDEN'
+    );
+  } finally {
+    runtime.close();
+  }
+});
+
+test('Plans: unmetered LAB tenants are not charged locally but stay closed to remote access', () => {
+  const plans = new PlanLedger({ now: () => new Date(NOW), unmeteredTenants: ['payments-lab'] });
+  const local: AuthPrincipal = { principalId: 'public-demo', tenantId: 'payments-lab', roles: ['security-operator'], scopes: [] };
+  for (let i = 0; i < 200; i += 1) assert.equal(plans.admit({ capabilityId: 'x', costUnits: 10, principal: local }).allowed, true);
+  assert.equal(plans.usage('payments-lab').usedCostUnits, 0);
+  const remote = { ...local, roles: ['oauth-client'] };
+  assert.equal(plans.admit({ capabilityId: 'x', costUnits: 10, principal: remote }).allowed, false);
+});
+
 test('Plans: approved catalog, monthly budget and remote access enforced by the engine', async () => {
   assert.equal(PLAN_CATALOG.team.priceBrlMonthly, 490);
   assert.equal(PLAN_CATALOG.business.priceBrlMonthly, 1990);

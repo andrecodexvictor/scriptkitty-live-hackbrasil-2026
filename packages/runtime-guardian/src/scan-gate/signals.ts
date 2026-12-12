@@ -62,6 +62,24 @@ export function matchesPrefix(path: string, prefixes: readonly string[]): boolea
   });
 }
 
+/**
+ * Route match with a segment boundary, for exempt and robot routes: "/health" matches "/health" and
+ * "/health/live" but not "/healthcheck.sql". An entry ending in "/" matches its subtree.
+ */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1; // '/', without a regex (CodeQL js/polynomial-redos)
+  return value.slice(0, end);
+}
+
+export function matchesRoute(path: string, routes: readonly string[]): boolean {
+  const lower = normalizePath(path);
+  return routes.some((route) => {
+    const r = trimTrailingSlashes(route.toLowerCase());
+    return lower === r || lower === r + '/' || lower.startsWith(r + '/');
+  });
+}
+
 export function isTrapPath(path: string, prefixes: readonly string[], suffixes: readonly string[] = DEFAULT_TRAP_SUFFIXES): boolean {
   const lower = normalizePath(path);
   return matchesPrefix(lower, prefixes) || suffixes.some((suffix) => lower.endsWith(suffix));

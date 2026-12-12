@@ -49,7 +49,8 @@ export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp 
       Object.keys(assignments).some(id => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id) || id === 'payments-lab') ||
       Object.values(assignments).some(plan => typeof plan !== 'string'))
     throw new Error('Invalid OAUTH_TENANT_PLANS');
-  const plans = new securityActions.PlanLedger({ assignments });
+  // The anonymous LAB demo (payments-lab) is operator-owned: not charged, and still refused remote MCP.
+  const plans = new securityActions.PlanLedger({ assignments, unmeteredTenants: ['payments-lab'] });
   if (!Object.keys(assignments).some(id => plans.planFor(id).remoteMcp)) return null;
   const issuer = parseOptionalHttpsUrl(auth.issuer, 'OAUTH_ISSUER', { allowLoopbackHttp });
   const base = issuer.replace(/\/+$/, '');
@@ -89,7 +90,7 @@ export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp 
   };
 }
 
-class TokenRateLimiter {
+export class TokenRateLimiter {
   constructor({ maxRequests = 60, windowMs = 60_000, maxBuckets = 10_000, key = randomBytes(32) } = {}) {
     this.maxRequests = maxRequests;
     this.windowMs = windowMs;
@@ -104,10 +105,12 @@ class TokenRateLimiter {
     if (!entry || entry.resetAt <= now) {
       if (!entry && this.buckets.size >= this.maxBuckets) {
         this.prune(now);
-        if (this.buckets.size >= this.maxBuckets) {
-          return { allowed: false, retryAfterSeconds: Math.ceil(this.windowMs / 1000) };
-        }
+        // The key is an unauthenticated header: refusing new keys when full would let random bearer
+        // strings lock every real token out. Evict the oldest bucket instead; the edge per-IP limit
+        // and the engine's per-principal limit still apply.
+        if (this.buckets.size >= this.maxBuckets) this.buckets.delete(this.buckets.keys().next().value);
       }
+      this.buckets.delete(id);
       this.buckets.set(id, { count: 1, resetAt: now + this.windowMs });
       return { allowed: true };
     }
@@ -128,6 +131,53 @@ class TokenRateLimiter {
   }
 }
 
+// Must match the engine's session TTL (passed explicitly below).
+const SESSION_TTL_MS = 900_000;
+
+const MAX_MCP_SESSIONS = 512;
+
+// Caps open MCP sessions per client and per network so no visitor can take all engine slots.
+// A client at its cap reuses its own oldest slot (page reloads, shared venue Wi-Fi); a network at
+// its cap is refused. ponytail: an attacker needs MAX_MCP_SESSIONS / perNetwork distinct networks.
+export class SessionQuota {
+  constructor({ perClient = 32, perNetwork = 96, ttlMs = SESSION_TTL_MS } = {}) {
+    Object.assign(this, { perClient, perNetwork, ttlMs });
+    this.sessions = new Map();
+  }
+
+  // ponytail: O(open sessions) scan, bounded by MAX_MCP_SESSIONS.
+  admit(owner, now = Date.now()) {
+    let client = 0;
+    let network = 0;
+    let oldest;
+    for (const [id, s] of this.sessions) {
+      if (now - s.seen >= this.ttlMs) this.sessions.delete(id);
+      else {
+        if (s.key === owner.key) {
+          client++;
+          if (!oldest || s.seen < this.sessions.get(oldest).seen) oldest = id;
+        }
+        if (s.network === owner.network) network++;
+      }
+    }
+    if (client >= this.perClient) return { ok: true, evict: oldest };
+    return { ok: network < this.perNetwork };
+  }
+
+  add(id, owner, now = Date.now()) {
+    this.sessions.set(id, { key: owner.key, network: owner.network, seen: now });
+  }
+
+  touch(id, now = Date.now()) {
+    const session = this.sessions.get(id);
+    if (session) session.seen = now;
+  }
+
+  remove(id) {
+    this.sessions.delete(id);
+  }
+}
+
 function sameHost(req) {
   const origin = req.get('origin');
   if (origin === undefined) return true;
@@ -143,6 +193,11 @@ function sameHost(req) {
 
 function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false } = {}) {
   const api = express.Router();
+  const quota = new SessionQuota();
+  const tokenOwner = (clientAuth) => {
+    const key = 'oauth:' + createHmac('sha256', token).update(clientAuth).digest('hex').slice(0, 32);
+    return { key, network: key };
+  };
   api.use((req, res, next) => {
     const clientAuth = req.get('authorization');
     const isRemoteOAuth = Boolean(allowRemoteOAuth && oauthConfig && clientAuth);
@@ -191,12 +246,33 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
       if (req.get(header)) headers.set(header, req.get(header));
     }
     let body;
+    // A valid OAuth token owns its sessions; anonymous visitors own theirs by edge address and network.
+    const owner = isRemoteOAuth ? tokenOwner(clientAuth) : res.locals.visit?.origin ?? { key: 'unattributed', network: 'unattributed' };
+    let opening = false;
     if (req.method === 'POST') {
       if (!req.body || Array.isArray(req.body) || typeof req.body.method !== 'string')
         return res.status(400).json({ error: 'invalid_request' });
       if (req.body.method === 'tools/call' && !allowed.has(req.body.params?.name)) {
         res.locals.score?.(4);
         return res.status(403).json({ error: 'tool_disabled' });
+      }
+      opening = req.body.method === 'initialize';
+      if (opening) {
+        const slot = quota.admit(owner);
+        if (!slot.ok) {
+          res.locals.score?.(1);
+          return res.set('Retry-After', '60').status(429).json({ error: 'session_quota_exceeded' });
+        }
+        if (slot.evict) {
+          quota.remove(slot.evict);
+          // Same credentials that opened it, so the engine accepts the close.
+          await fetch(url, {
+            method: 'DELETE',
+            headers: { Authorization: headers.get('Authorization'), 'mcp-session-id': slot.evict },
+            redirect: 'error',
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => {});
+        }
       }
       headers.set('Content-Type', 'application/json');
       body = JSON.stringify(req.body);
@@ -212,6 +288,12 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
     });
     for (const header of ['content-type', 'mcp-session-id', 'mcp-protocol-version', 'retry-after', 'www-authenticate']) {
       if (result.headers.has(header)) res.set(header, result.headers.get(header));
+    }
+    const sessionId = result.headers.get('mcp-session-id') ?? req.get('mcp-session-id');
+    if (sessionId && result.ok) {
+      if (req.method === 'DELETE') quota.remove(sessionId);
+      else if (opening) quota.add(sessionId, owner);
+      else quota.touch(sessionId);
     }
     if (
       result.status === 401 &&
@@ -239,7 +321,8 @@ function site(directory) {
     redirect: false,
     setHeaders(res, file) {
       if (res.req.headers.range) return;
-      const hashed = /\/assets\/[^/]+-[\w-]{8,}\.(js|css)$/.test(file);
+      // serve-static hands a filesystem path: backslashes on Windows.
+      const hashed = /\/assets\/[^/]+-[\w-]{8,}\.(js|css)$/.test(file.replaceAll('\\', '/'));
       res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
   });
@@ -267,7 +350,12 @@ export async function startPublicDemo(env = process.env) {
   const maxRequests = Number(env.MCP_TOKEN_RATE_LIMIT ?? 60);
   if (!Number.isSafeInteger(maxRequests) || maxRequests < 1) throw new Error('Invalid MCP_TOKEN_RATE_LIMIT');
   const tokenLimiter = new TokenRateLimiter({ maxRequests });
-  app.use(accessControl(env));
+  // MCP and OAuth discovery are machine routes: remote clients cannot run the browser PoW worker.
+  // They stay rate limited, scored, trapped and banned like any other route.
+  app.use(accessControl(env, {
+    machinePaths: ['/mcp', config.agentUrl, '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'],
+  }));
 
   // RFC 9728 & RFC 8414 OAuth discovery for Remote MCP (Frente 7)
   const serveOAuthMeta = (kind) => (req, res) => {
@@ -328,6 +416,8 @@ export async function startPublicDemo(env = process.env) {
     const options = {
       host: '127.0.0.1',
       maxRequestBodyBytes: limit,
+      sessionTtlMs: SESSION_TTL_MS,
+      maxSessions: MAX_MCP_SESSIONS,
       rateLimit: { maxRequests: 6000, windowMs: 60000 },
       tokens: staticTokens,
     };

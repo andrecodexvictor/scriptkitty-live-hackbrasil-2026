@@ -10,6 +10,9 @@ import {
   type FindingTicket,
 } from '../dist/index.js';
 
+// Synthetic AWS-shaped key, split so repository secret scanners do not report it.
+const FAKE_AWS_KEY = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+
 const ticket: FindingTicket = {
   fingerprint: fingerprintFinding(['NO_RESTRICTED_DATA_EXTERNAL_TRANSFER', 'e-1', 'e-2']),
   severity: 'P1',
@@ -123,11 +126,11 @@ test('Slack: bot token goes in the header only and the text is redacted', async 
     return new Response(JSON.stringify({ ok: true }));
   }) as typeof fetch;
   const slack = new SlackNotifyAdapter({ botToken: 'xoxb-test-token', channelId: 'C123', fetchImpl });
-  const result = await slack.notifyFinding({ ...ticket, summary: 'chave AKIAABCDEFGHIJKLMNOP vazou' }, 'https://linear.app/x/issue/SEC-1');
+  const result = await slack.notifyFinding({ ...ticket, summary: 'chave ' + FAKE_AWS_KEY + ' vazou' }, 'https://linear.app/x/issue/SEC-1');
   assert.equal(result.state, 'SENT');
   assert.equal(sent?.auth, 'Bearer xoxb-test-token');
   assert.equal(sent?.body.channel, 'C123');
-  assert.ok(!String(sent?.body.text).includes('AKIAABCDEFGHIJKLMNOP'));
+  assert.ok(!String(sent?.body.text).includes(FAKE_AWS_KEY));
   assert.ok(String(sent?.body.text).includes('SEC-1'));
   assert.ok(renderTicketMarkdown(ticket).includes('revisão humana obrigatória'));
 });
@@ -164,7 +167,7 @@ test('Resend email: one email per finding, idempotency key, redaction, retry aft
     apiKey: 're_test_key', from: 'PatchCat <alertas@scriptkitty.test>', to: ['seguranca@empresa.test'], fetchImpl,
   });
   assert.equal(email.state, 'CONFIGURED');
-  const leaky = { ...ticket, title: 'rota\r\nBcc: atacante@evil.test', summary: 'chave AKIAABCDEFGHIJKLMNOP vazou' };
+  const leaky = { ...ticket, title: 'rota\r\nBcc: atacante@evil.test', summary: 'chave ' + FAKE_AWS_KEY + ' vazou' };
 
   const failed = await email.notifyFinding(leaky, 'https://linear.app/x/issue/SEC-1');
   assert.equal(failed.state, 'ERROR');
@@ -178,7 +181,7 @@ test('Resend email: one email per finding, idempotency key, redaction, retry aft
   assert.equal(first.key, `finding-${ticket.fingerprint}`);
   assert.deepEqual(first.body.to, ['seguranca@empresa.test']);
   assert.ok(!/[\r\n]/.test(first.body.subject));
-  assert.ok(!JSON.stringify(first.body).includes('AKIAABCDEFGHIJKLMNOP'));
+  assert.ok(!JSON.stringify(first.body).includes(FAKE_AWS_KEY));
   assert.ok(first.body.text.includes('SEC-1'));
   assert.ok(!first.body.html.includes('<script'));
 
@@ -201,6 +204,15 @@ test('Resend email stays NOT_CONFIGURED without key, sender or valid recipients,
   assert.equal(called, false);
   assert.equal(isEmailAddress('PatchCat <alertas@scriptkitty.test>'), true);
   assert.equal(isEmailAddress('x\r\nBcc: y@z.test'), false);
+  assert.equal(isEmailAddress('ops@mail.scriptkitty.test'), true);
+  assert.equal(isEmailAddress('a@b..test'), false);
+  // ReDoS regression (CodeQL js/polynomial-redos): the payloads CodeQL reported must fail fast.
+  const started = performance.now();
+  for (const prefix of ['!@!.', '! <!@!.']) {
+    assert.equal(isEmailAddress(prefix + '!.'.repeat(150) + '"'), false);
+    assert.equal(isEmailAddress(prefix + '!.'.repeat(50_000) + '"'), false);
+  }
+  assert.ok(performance.now() - started < 200, 'email validation must stay linear');
   assert.throws(() => new ResendEmailAdapter({ endpoint: 'http://api.resend.com/emails' }), /https/);
 });
 

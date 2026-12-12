@@ -55,3 +55,34 @@ test('proofs are time limited, bound to purpose and identity and consumed once',
   assert.equal(signer.valid(pass, 'pass', 'session', 1), false);
   assert.equal(proofValid(ticket, 'invalid', 10), false);
 });
+
+test('a full reputation table evicts idle rows instead of sharing one bannable overflow row', () => {
+  let now = 1;
+  const table = new Reputation(100, true, () => now, 2);
+  const visit = (key) => table.track({ key, network: 'net-' + key });
+  visit('a');
+  now += 10;
+  visit('b').add(61);
+  now += 10;
+  // Full: "a" is the oldest row that is not banned, so it is evicted and "c" gets its own row.
+  visit('c');
+  assert.equal(table.clients.has('a'), false);
+  assert.equal(table.clients.has('overflow'), false);
+  assert.equal(visit('b').blocked, true);
+  // When every row is banned, newcomers share "overflow", which is scored but never banned.
+  visit('c').add(61);
+  const overflow = visit('d');
+  assert.ok(table.clients.has('overflow'));
+  overflow.add(200);
+  assert.equal(visit('e').blocked, false);
+  assert.ok(visit('e').score >= 60);
+});
+
+test('spent proofs are bounded per identity, so one client cannot lock everyone out', () => {
+  const signer = new Proofs('a'.repeat(40));
+  const spend = (identity) => signer.valid(signer.issue('challenge', identity, 1, 600), 'challenge', identity, 1, true);
+  let accepted = 0;
+  for (let i = 0; i < 100; i += 1) if (spend('attacker')) accepted += 1;
+  assert.equal(accepted, 64);
+  assert.equal(spend('visitor'), true);
+});

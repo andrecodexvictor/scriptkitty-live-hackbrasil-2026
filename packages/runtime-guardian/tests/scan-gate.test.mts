@@ -7,6 +7,7 @@ import {
   GATE_LEVELS,
   levelForScore,
   leadingZeroBits,
+  matchesRoute,
   planScanGate,
   protectWithScanGate,
   ScanGate,
@@ -84,6 +85,31 @@ test('the ceiling restricts the subject and recommends a block; exempt and robot
   assert.ok(!JSON.stringify(gate.stats()).includes('203.0.113'));
 });
 
+test('exempt routes match whole segments and never shelter a trap', () => {
+  const gate = new ScanGate({ key, mode: 'SUSPECT', exemptPaths: ['/health'] });
+  assert.equal(gate.inspect({ subject: scanner, method: 'GET', path: '/health' }).reason, 'EXEMPT');
+  assert.equal(gate.inspect({ subject: scanner, method: 'GET', path: '/health/live' }).reason, 'EXEMPT');
+  assert.notEqual(gate.inspect({ subject: scanner, method: 'GET', path: '/healthcheck' }).reason, 'EXEMPT');
+  assert.equal(gate.inspect({ subject: scanner, method: 'GET', path: '/health/backup.sql' }).action, 'DECOY');
+  assert.equal(gate.inspect({ subject: scanner, method: 'GET', path: '/robots.txt.bak' }).action, 'DECOY');
+});
+
+test('a full score table fails closed: newcomers are challenged, traps still get the decoy', () => {
+  const gate = new ScanGate({ key, mode: 'SUSPECT', capacity: 1 });
+  gate.inspect({ subject: scanner, method: 'GET', path: '/.env' });
+  const other = { kind: 'network' as const, address: '198.51.100.7' };
+  const decision = gate.inspect({ subject: other, method: 'GET', path: '/' });
+  assert.equal(decision.atCapacity, true);
+  assert.equal(decision.action, 'CHALLENGE');
+  assert.ok(decision.challenge);
+  const counter = solveChallenge(decision.challenge.token, decision.challenge.bits);
+  const solved = gate.verify(other, 'UA', decision.challenge.token, counter);
+  assert.ok(solved.ok);
+  const passed = gate.inspect({ subject: other, method: 'GET', path: '/', userAgent: 'UA', passToken: solved.passToken });
+  assert.equal(passed.action, 'PASS');
+  assert.equal(gate.inspect({ subject: other, method: 'GET', path: '/.git/config' }).action, 'DECOY');
+});
+
 test('unattributed traffic shares one bucket that is scored, never exempt', () => {
   const gate = new ScanGate({ key, mode: 'SUSPECT' });
   gate.inspect({ subject: { kind: 'unattributed' }, method: 'GET', path: '/.env' });
@@ -147,4 +173,14 @@ test('HTTP gate rejects malformed solution bodies and stays available', async (t
     assert.deepEqual(await res.json(), { error: 'body' });
   }
   assert.equal(await (await fetch(url)).text(), 'ok');
+});
+
+test('matchesRoute keeps segment boundaries and stays linear on many slashes (CodeQL js/polynomial-redos)', () => {
+  assert.equal(matchesRoute('/health/live', ['/health/']), true);
+  assert.equal(matchesRoute('/health', ['/health///']), true);
+  assert.equal(matchesRoute('/healthcheck.sql', ['/health']), false);
+  const started = performance.now();
+  assert.equal(matchesRoute('/x', ['/' + '/'.repeat(100_000) + 'a']), false);
+  assert.equal(matchesRoute('/x', ['/'.repeat(100_000)]), true); // only slashes = the root, as before
+  assert.ok(performance.now() - started < 200);
 });

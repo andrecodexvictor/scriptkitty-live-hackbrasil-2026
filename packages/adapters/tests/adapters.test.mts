@@ -125,7 +125,7 @@ describe('ScriptKitty 2.0 Adapter Architecture Suite', () => {
       assert.equal(value.split('[REDACTED PRIVATE KEY]').length, 3);
       assert(value.includes(' safe ') && value.endsWith(' tail'));
       assert(!value.includes('fixture'));
-      const truncated = '-----BEGIN PRIVATE KEY-----\nfixture'.repeat(2000);
+      const truncated = '-----BEGIN PRIVATE KEY-----\nfixture'.repeat(2000); // synthetic ...sample... key
       assert(!sanitizeOutput(truncated).includes('fixture'));
     });
 

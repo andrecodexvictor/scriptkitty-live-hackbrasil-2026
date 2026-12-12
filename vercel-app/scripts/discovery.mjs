@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const deployment = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-const configured = process.env.SITE_ORIGIN || (deployment && 'https://' + deployment);
+// Canonical public address. Any other host (preview or mirror) points search engines and AI
+// crawlers back here; set SITE_ORIGIN only to publish under a different domain.
+const PUBLIC_ORIGIN = 'https://scriptkitty.live';
+const configured = process.env.SITE_ORIGIN || PUBLIC_ORIGIN;
 if (configured) {
   const url = new URL(configured);
   if (url.protocol !== 'https:' || url.origin + '/' !== url.href) {

@@ -58,6 +58,13 @@ export function routeLimit() {
   });
 }
 
+// Linear scan: a regex like /\/+$/ backtracks polynomially on long runs of "/" in request paths.
+function withoutTrailingSlash(path) {
+  let end = path.length;
+  while (end > 1 && path.charCodeAt(end - 1) === 47) end -= 1;
+  return path.slice(0, end);
+}
+
 // `machinePaths`: API routes whose clients cannot run the browser PoW worker (MCP, OAuth discovery).
 // They skip only the challenge; bans, traps, scoring and rate limits still apply.
 export function accessControl(env = process.env, { machinePaths = [] } = {}) {
@@ -158,7 +165,7 @@ export function accessControl(env = process.env, { machinePaths = [] } = {}) {
       return mode === 'observe' ? next() : decoy(res);
     }
     if (/\b(sqlmap|nuclei|ffuf|nikto|masscan)\b/i.test(req.get('user-agent') ?? '')) state.add(3);
-    if (machine.has(req.path.replace(/(.)\/+$/, '$1'))) return next();
+    if (machine.has(withoutTrailingSlash(req.path))) return next();
     const cookie = req.get('cookie')?.match(/(?:^|;\s*)__cerberus=([^;]+)/)?.[1];
     const required = levelFor(state.score);
     if (cookie && proofs.valid(cookie, 'pass', identity, required.level)) return next();

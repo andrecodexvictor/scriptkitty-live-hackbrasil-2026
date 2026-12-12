@@ -203,3 +203,12 @@ test('Resend email stays NOT_CONFIGURED without key, sender or valid recipients,
   assert.equal(isEmailAddress('x\r\nBcc: y@z.test'), false);
   assert.throws(() => new ResendEmailAdapter({ endpoint: 'http://api.resend.com/emails' }), /https/);
 });
+
+test('Email address validation stays linear on adversarial input (CodeQL js/polynomial-redos)', () => {
+  const started = performance.now();
+  assert.equal(isEmailAddress('! <!@!.' + '!.'.repeat(50_000)), false);
+  assert.equal(isEmailAddress('!@!.' + '!.'.repeat(50_000)), false);
+  assert.ok(performance.now() - started < 100);
+  assert.equal(isEmailAddress('a@-b.co'), false);
+  assert.equal(isEmailAddress('<a@b.co>'), false);
+});

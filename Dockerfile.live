@@ -14,7 +14,7 @@ WORKDIR /web
 COPY vercel-app/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY vercel-app/ ./
-ARG SITE_ORIGIN
+ARG SITE_ORIGIN=https://scriptkitty.live
 RUN npm run build
 
 FROM node:22-alpine

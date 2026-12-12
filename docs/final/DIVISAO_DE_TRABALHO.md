@@ -145,7 +145,13 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
   - `resolveSubject(req)` devolve `{ kind: 'session', identity }`, `{ kind: 'network', address }` ou `{ kind: 'unattributed' }`.
   - Endpoints em `/__gate/`, que nenhuma rota pode usar.
 - **Linear e Slack no servidor:** `import { integrationsFromEnv } from '@script-kitty/security-actions'`.
-- **Login do MCP remoto:** o proxy repassa o `Authorization` de `/mcp`. O motor confere o JWT com `OAUTH_ISSUER`, `OAUTH_AUDIENCE` e `OAUTH_JWKS_URL`, e lê as claims `tenant_id` e `scope`.
+- **Login do MCP remoto:** o proxy repassa o `Authorization` de `/mcp`.
+  - O motor confere o JWT com `OAUTH_ISSUER`, `OAUTH_AUDIENCE` e `OAUTH_JWKS_URL`, e lê as claims `tenant_id` e `scope`.
+  - No servidor público, use `import { createOAuthAuthenticator, oauthConfigFromEnv, combineAuthenticators, oauthChallengeHeader, protectedResourceMetadata, PlanLedger } from '@script-kitty/security-actions'`:
+    - `authenticateToken: combineAuthenticators(tokensDoLab, createOAuthAuthenticator(cfg, { plans }))`;
+    - `wwwAuthenticate: oauthChallengeHeader('<origem>/.well-known/oauth-protected-resource')`;
+    - sirva `protectedResourceMetadata(...)` nessa rota;
+    - passe `plans` também em `createSecurityActionRuntime`.
 
 ## Ordem de integração
 
@@ -159,8 +165,8 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
 | Agente | Item | Estado |
 | --- | --- | --- |
 | Claude | Núcleo do gate, ações MCP do gate, Linear e Slack, recibo | Feito, em PR contra `dev` |
-| Claude | Login OAuth no motor e limites do plano | Em andamento (`final/oauth-planos`) |
-| Claude | Docs, `CLAIMS_MATRIX.md`, `PROVENANCE.md` | A fazer |
+| Claude | Login OAuth no motor e limites dos planos aprovados (`8892d26`) | Feito em `final/oauth-planos` (PR ainda não aberto) |
+| Claude | `docs/GATE_ANTI_VARREDURA.md`, claims C12–C14, seção 1.3 do `PROVENANCE.md` | Feito em `final/oauth-planos` |
 | Claude | Gate no catálogo da demo pública e aba no console | Depois do PR #1 |
 | Kimi | SEO, páginas, `/precos`, `/conectar`, Firecrawl | Pode começar a partir de `feature/reconstrucao-pos-entrega` |
 | Antigravity | Gate, Linear/Slack e OAuth no servidor público, CI, Coolify | Pode começar a partir de `feature/reconstrucao-pos-entrega` |

@@ -96,6 +96,7 @@ test('the planner exempts machine and health routes, drops colliding decoys and 
     appId: 'demo',
     routes: [
       { path: '/', methods: ['GET'], kind: 'page' },
+      { path: '/robots.txt', methods: ['GET'], kind: 'page' },
       { path: '/actuator/health', methods: ['GET'], kind: 'health' },
       { path: '/api/webhooks/pay', methods: ['POST'], kind: 'machine' },
       { path: '/__gate/x', methods: ['GET'], kind: 'page' },
@@ -103,6 +104,10 @@ test('the planner exempts machine and health routes, drops colliding decoys and 
   });
   assert.deepEqual(spec.exemptPaths, ['/actuator/health', '/api/webhooks/pay']);
   assert.ok(!spec.trapPaths.includes('/actuator'));
+  assert.ok(!spec.robotPaths.includes('/robots.txt'));
+  for (const field of ['exemptPaths', 'trapPaths', 'robotPaths'] as const) {
+    assert.ok(spec.config.node.includes(`${field}: ${JSON.stringify(spec[field])},`));
+  }
   assert.ok(spec.issues.some((i) => i.code === 'TRAP_COLLISION' && i.path === '/actuator'));
   assert.ok(spec.issues.some((i) => i.code === 'RESERVED_PATH'));
   assert.equal(spec.requiresHumanApproval, true);

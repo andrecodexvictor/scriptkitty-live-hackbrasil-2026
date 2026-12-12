@@ -101,7 +101,7 @@ function planRoute(route: GateRouteInput, targetMode: ScanGateMode): GateRoutePl
   };
 }
 
-function nodeSnippet(spec: Pick<GateSpec, 'targetMode' | 'exemptPaths' | 'restrictSeconds'>): string {
+function nodeSnippet(spec: Pick<GateSpec, 'trapPaths' | 'robotPaths' | 'exemptPaths' | 'restrictSeconds'>): string {
   return [
     "import { ScanGate, protectWithScanGate } from '@script-kitty/runtime-guardian/scan-gate';",
     '',
@@ -109,6 +109,8 @@ function nodeSnippet(spec: Pick<GateSpec, 'targetMode' | 'exemptPaths' | 'restri
     "  key: Buffer.from(process.env.SCAN_GATE_KEY_HEX ?? '', 'hex'), // 32+ bytes, per service",
     "  mode: 'OBSERVE', // phase 1; move to the target mode after the rollout criteria",
     `  exemptPaths: ${JSON.stringify(spec.exemptPaths)},`,
+    `  trapPaths: ${JSON.stringify(spec.trapPaths)},`,
+    `  robotPaths: ${JSON.stringify(spec.robotPaths)},`,
     `  restrictMs: ${spec.restrictSeconds * 1000},`,
     '});',
     '',
@@ -214,6 +216,6 @@ export function planScanGate(inventory: GateInventory, options: PlanScanGateOpti
     requiresHumanApproval: true,
     autoApplyAllowed: false,
   };
-  body.config = { node: nodeSnippet({ targetMode, exemptPaths, restrictSeconds }), nginx: nginxSnippet({ exemptPaths }) };
+  body.config = { node: nodeSnippet(body), nginx: nginxSnippet({ exemptPaths }) };
   return { ...body, specSha256: sha256(canonicalStringify(body)) };
 }

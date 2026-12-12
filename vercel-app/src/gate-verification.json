@@ -7,8 +7,8 @@
       "synthetic": false,
       "targetMode": "SUSPECT",
       "status": "VERIFIED_IN_LAB",
-      "specSha256": "03e6934a1f9f01df18aa3ae72f7a0617f2c2a21e6ec950a92e0395c5f6e473a3",
-      "merkleRoot": "846503c7303d454ea826ffaedd49f68b4698f983daaa7d8a8cc2022459254d0b",
+      "specSha256": "0f765b279a2cb89c8c38d1916d8353264d41d43b95bef38d5824d77786e14c0f",
+      "merkleRoot": "f8d7fda0e01bf724ac79c2171f8c8763d31e9e183bf3f985ee8f12e599d84c42",
       "exemptPaths": [
         "/api/health",
         "/health"
@@ -167,8 +167,8 @@
       "synthetic": true,
       "targetMode": "SUSPECT",
       "status": "VERIFIED_IN_LAB",
-      "specSha256": "18cbea23c7f3f5fedc932f2c59aa50d31ccbba1f2e1604246463efbb81b2ad5d",
-      "merkleRoot": "848b20f8e4c07328266e8b56927951b34ba5b6553df9677b43891cb3ce83bd7d",
+      "specSha256": "91a0fda9b0cbbe4d2361ecc455710722c01f065b480ca7b983f724aab247631b",
+      "merkleRoot": "e9a880cf4c6f9a0adc0f3b12bf6fb7ec8133e039982f24ef04db28f0b86969b3",
       "exemptPaths": [
         "/api/webhooks/payments",
         "/healthz"

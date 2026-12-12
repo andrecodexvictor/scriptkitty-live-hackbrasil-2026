@@ -1660,6 +1660,7 @@ test('Tasks: LAB keeps identical findings separate and never uses configured tra
     integrations: {
       linear: { apiKey: 'test', teamId: 'team', reviewStateId: 'review', fetchImpl },
       slack: { botToken: 'test', channelId: 'alerts', fetchImpl },
+      email: { apiKey: 're_test', from: 'PatchCat <alertas@scriptkitty.test>', to: ['seguranca@empresa.test'], fetchImpl },
     },
   });
   t.after(() => runtime.close());
@@ -1672,7 +1673,7 @@ test('Tasks: LAB keeps identical findings separate and never uses configured tra
     return { analysisId: analysis.analysisId, pathId: analysis.paths[0].pathId };
   };
   const sync = (analysisId: string, ctx: typeof alpha) =>
-    engine.invoke<{ tasks: Array<{ fingerprint: string; linear: unknown; linearResult: { state: string }; slackResult: { state: string } }> }>(
+    engine.invoke<{ tasks: Array<{ fingerprint: string; linear: unknown; linearResult: { state: string }; slackResult: { state: string }; emailResult: { state: string } }> }>(
       'security.tasks.sync', { analysisId }, ctx);
   const list = (ctx: typeof alpha) =>
     engine.invoke<{ tasks: Array<{ status: string }>; pending: number }>('security.tasks.list', {}, ctx);
@@ -1681,6 +1682,7 @@ test('Tasks: LAB keeps identical findings separate and never uses configured tra
   const first = await sync(a.analysisId, alpha);
   assert.equal(first.tasks[0].linearResult.state, 'BLOCKED_IN_LAB');
   assert.equal(first.tasks[0].slackResult.state, 'BLOCKED_IN_LAB');
+  assert.equal(first.tasks[0].emailResult.state, 'BLOCKED_IN_LAB');
   assert.equal(first.tasks[0].linear, null);
   assert.deepEqual(await sync(a.analysisId, alpha), first);
   assert.equal((await list(beta)).pending, 0);
@@ -1709,7 +1711,7 @@ test('Tasks without Linear or Slack credentials stay local and report NOT_CONFIG
     const analyzed = await runtime.engine.invoke<{ analysis: { analysisId: string } }>('security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' }, alpha);
     const synced = await runtime.engine.invoke<{ integrations: { linear: string; slack: string }; tasks: Array<{ linearResult: { state: string }; slackResult: { state: string } }> }>(
       'security.tasks.sync', { analysisId: analyzed.analysis.analysisId }, alpha);
-    assert.deepEqual(synced.integrations, { linear: 'NOT_CONFIGURED', slack: 'NOT_CONFIGURED' });
+    assert.deepEqual(synced.integrations, { linear: 'NOT_CONFIGURED', slack: 'NOT_CONFIGURED', email: 'NOT_CONFIGURED' });
     assert.equal(synced.tasks[0].linearResult.state, 'NOT_CONFIGURED');
     assert.equal(synced.tasks[0].slackResult.state, 'NOT_CONFIGURED');
     const listed = await runtime.engine.invoke<{ pending: number }>('security.tasks.list', {}, alpha);

@@ -363,8 +363,8 @@ const TaskRecordSchema = z.object({
 
 const TasksSyncOutputSchema = z.object({
   analysisId: z.string(),
-  tasks: z.array(TaskRecordSchema.extend({ linearResult: NotifyOutcomeSchema, slackResult: NotifyOutcomeSchema })),
-  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  tasks: z.array(TaskRecordSchema.extend({ linearResult: NotifyOutcomeSchema, slackResult: NotifyOutcomeSchema, emailResult: NotifyOutcomeSchema })),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema, email: IntegrationStateSchema }),
   closesIssues: z.literal(false),
   mode: z.literal('LAB'),
   mergeAllowed: z.literal(false),
@@ -374,7 +374,7 @@ const TasksSyncOutputSchema = z.object({
 const TasksListOutputSchema = z.object({
   tasks: z.array(TaskRecordSchema.extend({ linearState: z.string().nullable() })),
   pending: z.number().int().nonnegative(),
-  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema }),
+  integrations: z.object({ linear: IntegrationStateSchema, slack: IntegrationStateSchema, email: IntegrationStateSchema }),
   mode: z.literal('LAB'),
 });
 
@@ -1702,7 +1702,7 @@ export function createSecurityActionRuntime(
       try {
         const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
         const synced: z.infer<typeof TasksSyncOutputSchema>['tasks'] = [];
-        // Plans without integrations keep tasks local: nothing leaves for Linear or Slack.
+        // Plans without integrations keep tasks local: nothing leaves for Linear, Slack or email.
         const excluded = options.plans && !options.plans.integrationsAllowed(ctx.tenantId);
         for (const path of analysis.paths) {
           const ticket = ticketFromPath(ctx.tenantId, path, analysis);
@@ -1722,6 +1722,7 @@ export function createSecurityActionRuntime(
             ...record,
             linearResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.linear },
             slackResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.slack },
+            emailResult: { state: excluded ? 'PLAN_NOT_INCLUDED' : tasks.integrations.email },
           });
         }
         return {

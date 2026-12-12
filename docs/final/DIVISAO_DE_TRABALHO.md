@@ -14,7 +14,7 @@ Vários agentes trabalham ao mesmo tempo, cada um na sua branch e nos seus arqui
 - **PR do Claude** (`final/gate-anti-varredura`). Traz:
   - o gate anti-varredura (`packages/runtime-guardian/src/scan-gate/`);
   - as ações MCP `security.gate.plan` e `.verify`;
-  - tarefas locais em LAB e adaptadores separados para Linear e Slack;
+  - tarefas locais em LAB e adaptadores separados para Linear, Slack e e-mail (Resend);
   - esta divisão.
 - **Quem depende do PR #1 parte da branch dele** (`feature/reconstrucao-pos-entrega`) e abre o PR contra `dev` depois que o #1 entrar. Quem não depende parte de `dev`.
 - **Nada do que foi removido em 03/12 volta.** A base é a submissão final (`c0fafd7`) mais esses PRs.
@@ -57,7 +57,7 @@ Feito, no PR contra `dev`:
 - `fixtures/gate-lab/`: inventário real do `apps/lab-app` e um portal sintético, marcado como sintético.
 - Ações MCP `security.gate.plan` e `security.gate.verify`: lista fechada de inventários, especificação recalculada no servidor, escopo `security:analyze`.
 - As ações `security.tasks.sync` e `security.tasks.list` mantêm tarefas em memória por tenant. A impressão digital combina tenant autenticado, política e arestas. Marcadores antigos sem tenant não são reutilizados.
-- Em LAB, Linear e Slack retornam `NOT_CONFIGURED` sem credenciais completas e `BLOCKED_IN_LAB` quando configurados. A verificação `security.remediation.spec` apenas devolve a proposta e as evidências. A tarefa permanece aberta para revisão humana.
+- Em LAB, Linear, Slack e e-mail (Resend) retornam `NOT_CONFIGURED` sem credenciais completas e `BLOCKED_IN_LAB` quando configurados. A verificação `security.remediation.spec` apenas devolve a proposta e as evidências. A tarefa permanece aberta para revisão humana.
 - Os adaptadores independentes em `packages/adapters` têm testes com transporte simulado. O Linear sanitiza títulos e comentários. O Slack permite nova tentativa após falha e mantém até 4.096 entregas confirmadas por instância. Reiniciar o processo descarta esse histórico.
 - Recibo do gate em `vercel-app/src/gate-verification.json`, via `scripts/generate-gate-receipt.mjs`.
 - Contagem de ferramentas: 18 no motor e 25 no servidor stdio.
@@ -139,7 +139,8 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
 - **Gate HTTP:** `import { ScanGate, protectWithScanGate } from '@script-kitty/runtime-guardian/scan-gate'`.
   - `resolveSubject(req)` devolve `{ kind: 'session', identity }`, `{ kind: 'network', address }` ou `{ kind: 'unattributed' }`.
   - Endpoints em `/__gate/`, que nenhuma rota pode usar.
-- **Linear e Slack** ficam desativados no servidor LAB, inclusive com `integrationsFromEnv()`.
+- **Linear, Slack e e-mail** ficam desativados no servidor LAB, inclusive com `integrationsFromEnv()`.
+- **E-mail (Resend):** `ResendEmailAdapter` em `packages/adapters`, com os mesmos eventos do Slack (achado novo e correção verificada). Variáveis: `RESEND_API_KEY`, `RESEND_FROM` (remetente de um domínio verificado no Resend, por exemplo `PatchCat <alertas@scriptkitty.live>`), `RESEND_TO` (destinatários separados por vírgula, até 50) e `RESEND_REPLY_TO` (opcional). Nada disso vai para o repositório.
 - **Login do MCP remoto:** o proxy repassa o `Authorization` de `/mcp`.
   - O motor confere o JWT com `OAUTH_ISSUER`, `OAUTH_AUDIENCE` e `OAUTH_JWKS_URL`, e lê as claims `tenant_id` e `scope`.
   - No servidor público, use `import { createOAuthAuthenticator, oauthConfigFromEnv, combineAuthenticators, oauthChallengeHeader, protectedResourceMetadata, PlanLedger } from '@script-kitty/security-actions'`:
@@ -166,4 +167,4 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
 | Claude (subagente) | Vitrine para leigos, planos, SEO, páginas, `/precos`, `/conectar`, Firecrawl | Em andamento em `final/seo-firecrawl` (Kimi parada) |
 | Claude | Merge com o PR #1 simulado e testado (branch local `scratch/integracao-pr1`): um conflito em `capabilities.ts`, resolvido com o catálogo do André mais o gate (demo pública) e as tarefas (modo completo) | Pronto para aplicar quando o #1 entrar |
 | Antigravity | Linear/Slack e OAuth no servidor público, CI, Coolify | Pode começar a partir de `feature/reconstrucao-pos-entrega` |
-| Rafael | Revisar PRs, provedor de login, Linear e Slack, PDF do desafio | Pendente |
+| Rafael | Revisar PRs, provedor de login, Linear, Slack e conta no Resend (domínio do remetente verificado), PDF do desafio | Pendente |

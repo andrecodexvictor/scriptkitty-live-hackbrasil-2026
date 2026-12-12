@@ -37,3 +37,4 @@ export * from './kali-mcp-adapter.js';
 export * from './finding-ticket.js';
 export * from './linear-issues-adapter.js';
 export * from './slack-notify-adapter.js';
+export * from './resend-email-adapter.js';

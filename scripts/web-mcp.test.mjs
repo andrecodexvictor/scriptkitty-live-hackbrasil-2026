@@ -74,3 +74,22 @@ async function verifyCatalog(route) {
     await demo.close();
   }
 }
+
+test('normal SDK reconnections do not raise suspicion when SSE is unavailable', async (t) => {
+  const demo = await startPublicDemo({ PORT: 0, MCP_PORT: 0 });
+  t.after(demo.close);
+  const origin = 'http://127.0.0.1:' + demo.port;
+  for (const route of ['/mcp', '/agent/mcp', '/mcp', '/agent/mcp', '/mcp']) {
+    const client = new Client({ name: 'reconnect-test', version: '1.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(route, origin));
+    try {
+      await client.connect(transport);
+      assert.equal((await client.listTools()).tools.length, 8);
+      await transport.terminateSession();
+    } finally {
+      await client.close();
+    }
+  }
+  const state = await (await fetch(origin + '/__pow/whoami')).json();
+  assert.equal(state.score, 0);
+});

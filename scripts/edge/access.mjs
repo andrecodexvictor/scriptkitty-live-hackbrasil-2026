@@ -77,7 +77,12 @@ export function accessControl(env = process.env) {
     res.locals.score = (points) => {
       if (mode !== 'off') state.add(points);
     };
-    if (mode !== 'off') res.once('finish', () => state.finish(res.statusCode, req.path));
+    if (mode !== 'off') {
+      res.once('finish', () => {
+        if (res.statusCode === 405 && res.locals.mcpStreamUnsupported) return;
+        state.finish(res.statusCode, req.path);
+      });
+    }
     if (state.limited()) return res.status(429).set('Retry-After', '60').end();
     res.locals.visit = {
       state,

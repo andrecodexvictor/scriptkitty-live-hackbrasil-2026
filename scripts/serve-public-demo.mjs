@@ -48,7 +48,11 @@ function bridge(url, token, allowed) {
     .post(express.json({ limit, inflate: false }), forward)
     .delete(forward)
     // Streamable HTTP permits 405 when the server does not push unsolicited events.
-    .get((req, res) => res.set('Allow', 'POST, DELETE').status(405).end());
+    .get((req, res) => {
+      // The SDK checks for an optional SSE stream on every new session.
+      res.locals.mcpStreamUnsupported = req.method === 'GET';
+      res.set('Allow', 'POST, DELETE').status(405).end();
+    });
   async function forward(req, res) {
     const headers = new Headers({
       Authorization: 'Bearer ' + token,

@@ -74,6 +74,12 @@ export function bootstrapPatchCatApp(rootElement?: Element | null): void {
   if (!appRoot) return;
 
   const config = readBootstrapQueryConfig();
+  if (typeof window !== 'undefined' && window.location?.pathname?.startsWith('/console/')) {
+    // The hosted lab uses its own origin and never accepts URL-supplied credentials.
+    config.mcpUrl = new URL('/mcp', window.location.origin).href;
+    config.bearerToken = undefined;
+    config.autoConnect = true;
+  }
   const controller = createLiveController({
     initialFixture: config.initialFixture,
     mcpUrl: config.mcpUrl,

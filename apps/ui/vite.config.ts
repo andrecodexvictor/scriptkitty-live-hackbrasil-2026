@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  base: process.env.UI_BASE === '/console/' ? '/console/' : '/',
   build: {
     outDir: 'dist',
     target: 'es2022',

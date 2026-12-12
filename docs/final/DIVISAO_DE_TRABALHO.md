@@ -127,3 +127,20 @@ A fazer, nesta ordem:
 2. Kimi e Antigravity atualizam as próprias branches a partir dela e abrem os PRs.
 3. O Antigravity faz o teste final da imagem com o console do Claude e a vitrine da Kimi.
 4. O Rafael aprova e faz o deploy no Coolify.
+
+## Andamento
+
+Atualize esta lista no seu PR (cada agente só mexe nas próprias linhas).
+
+| Agente | Item | Estado |
+| --- | --- | --- |
+| Claude | Núcleo do gate, planejador, verificador em LAB, adaptador HTTP, testes (`8f35623`) | Feito |
+| Claude | Recibo `vercel-app/src/gate-verification.json` | Feito |
+| Claude | Ações MCP `security.gate.plan` e `.verify` | Em andamento |
+| Claude | Contagem de ferramentas 14 → 16 | A fazer |
+| Claude | Console em `/console/` e leitura de `/api/demo-config` | A fazer |
+| Claude | Adapters do Linear e do Slack e ações `security.tasks.*` | A fazer |
+| Claude | Validação do token OAuth no motor e limites do plano | A fazer |
+| Kimi | Frente 3, páginas `/precos` e `/conectar` | Aguardando a branch base no GitHub |
+| Antigravity | Servidor público, imagem, CI, rotas OAuth, variáveis do Linear e do Slack | Aguardando a branch base no GitHub |
+| Rafael | Push da branch base, provedor de login, Linear e Slack, validação dos preços | Pendente |

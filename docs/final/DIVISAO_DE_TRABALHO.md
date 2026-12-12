@@ -165,8 +165,8 @@ No plano anual, 2 meses saem grátis. O plano Time tem 14 dias de teste sem cart
 | Agente | Item | Estado |
 | --- | --- | --- |
 | Claude | Núcleo do gate, ações MCP do gate, Linear e Slack, recibo | Feito, em PR contra `dev` |
-| Claude | Login OAuth no motor e limites dos planos aprovados (`8892d26`) | Feito em `final/oauth-planos` (PR ainda não aberto) |
-| Claude | `docs/GATE_ANTI_VARREDURA.md`, claims C12–C14, seção 1.3 do `PROVENANCE.md` | Feito em `final/oauth-planos` |
+| Claude | Login OAuth no motor e limites dos planos aprovados (`8892d26`) | Feito, no PR #3 contra `dev` (depende do #2) |
+| Claude | `docs/GATE_ANTI_VARREDURA.md`, claims C12–C14, seção 1.3 do `PROVENANCE.md` | Feito, no PR #3 |
 | Claude | Gate no catálogo da demo pública e aba no console | Depois do PR #1 |
 | Kimi | SEO, páginas, `/precos`, `/conectar`, Firecrawl | Pode começar a partir de `feature/reconstrucao-pos-entrega` |
 | Antigravity | Gate, Linear/Slack e OAuth no servidor público, CI, Coolify | Pode começar a partir de `feature/reconstrucao-pos-entrega` |

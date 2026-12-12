@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { agentCatalog } from './edge/agent-catalog.mjs';
 import { startPublicDemo } from './serve-public-demo.mjs';
 
 for (const route of ['/mcp', '/agent/mcp']) {
@@ -92,4 +93,22 @@ test('normal SDK reconnections do not raise suspicion when SSE is unavailable', 
   }
   const state = await (await fetch(origin + '/__pow/whoami')).json();
   assert.equal(state.score, 0);
+});
+
+test('neither public catalog inherits new internal tools', () => {
+  const ids = ['security.status', 'security.chainbreak.analyze', 'security.chainbreak.get',
+    'security.judge.evaluate', 'security.remediation.spec', 'security.evidence.get',
+    'security.audit.start', 'security.audit.get', 'security.tasks.sync', 'repository.audit'];
+  const engine = {
+    list: () => ids.map((id) => ({ id })),
+    invoke: (name) => name,
+  };
+  for (const portable of [false, true]) {
+    const catalog = agentCatalog(engine, { portable });
+    assert.equal(catalog.list().length, 8);
+    assert.equal(catalog.invoke(portable ? 'scriptkitty_status' : 'security.status'), 'security.status');
+    for (const name of ['security.tasks.sync', 'scriptkitty_tasks_sync', 'repository.audit']) {
+      assert.throws(() => catalog.invoke(name), /Unknown public tool/);
+    }
+  }
 });

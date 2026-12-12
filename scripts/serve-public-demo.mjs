@@ -157,11 +157,12 @@ export async function startPublicDemo(env = process.env) {
         },
       },
     };
-    mcp = await startMcpHttpServer(runtime.engine, { ...options, port: Number(env.MCP_PORT ?? 3847) });
+    const consoleCatalog = agentCatalog(runtime.engine, { portable: false });
+    mcp = await startMcpHttpServer(consoleCatalog, { ...options, port: Number(env.MCP_PORT ?? 3847) });
     const catalog = agentCatalog(runtime.engine);
     agents = await startMcpHttpServer(catalog, { ...options, port: 0 });
     app.use(config.agentUrl, bridge(agents.url, token, new Set(catalog.list().map((tool) => tool.id))));
-    app.use('/mcp', bridge(mcp.url, token, new Set(runtime.engine.list().map((c) => c.id))));
+    app.use(config.mcpUrl, bridge(mcp.url, token, new Set(consoleCatalog.list().map((c) => c.id))));
     app.get(/^\/console$/, (req, res) => res.redirect(301, '/console/'));
     app.use('/console', site('../apps/ui/dist/'));
     app.use(site('../vercel-app/dist/'));

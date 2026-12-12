@@ -213,6 +213,88 @@ export class DefenseMemory {
     return this.restriction(key, peer, this.clock()) ?? this.decide('PASS');
   }
 
+  record(raw: DefenseEvent, kind: DefenseSignal) {
+    const event = DefenseEventSchema.parse(raw);
+    const signal = DefenseSignalSchema.parse(kind);
+    const { key, peer } = this.keys(event.source);
+    const lure = signal === 'DECOY_TOUCHED';
+    const base = this.decide(lure ? 'DECOY' : 'PASS');
+    return this.transaction(() => {
+      const now = this.clock();
+      const active = this.restriction(key, peer, now);
+      // After logout an address can still be contained, but cannot create new paired evidence.
+      if (!key) return active ?? base;
+      const existing = this.connection
+        .prepare('SELECT * FROM defense_events WHERE tenant=? AND service=? AND event_id=?')
+        .get(...this.scope, event.eventId);
+      if (existing) {
+        if (
+          existing.signal !== signal ||
+          existing.fingerprint !== key ||
+          existing.peer_fingerprint !== peer ||
+          existing.observed !== event.observedAt
+        )
+          throw new Error('ID already used for a different observation');
+        return active ?? base;
+      }
+      const window = this.config.correlationSeconds * 1000;
+      const age = now - event.observedAt;
+      if (age >= window || age < -1000) throw new Error('Observation outside correlation window');
+      const context = [...this.scope, this.generation, key, peer];
+      this.connection
+        .prepare(
+          `INSERT INTO defense_events
+        (tenant,service,revision,fingerprint,peer_fingerprint,event_id,signal,observed,received,eligible)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`,
+        )
+        .run(...context, event.eventId, signal, event.observedAt, now, active ? 0 : 1);
+      if (active) return active;
+      const other = this.connection
+        .prepare(
+          `SELECT event_id,signal FROM defense_events
+        WHERE tenant=? AND service=? AND revision=? AND fingerprint=? AND peer_fingerprint IS ?
+        AND eligible=1 AND observed>? AND abs(observed-?)<? AND (signal='DECOY_TOUCHED')<>?
+        ORDER BY observed DESC,event_id LIMIT 1`,
+        )
+        .get(...context, now - window, event.observedAt, window, Number(lure));
+      if (!other) return base;
+      const last = this.connection
+        .prepare(
+          `SELECT MAX(expires) AS until FROM defense_episodes
+        WHERE tenant=? AND service=? AND revision=? AND fingerprint=? AND peer_fingerprint IS ?`,
+        )
+        .get(...context);
+      if (Number(last?.until) > event.observedAt) return base;
+      const policy = this.config;
+      const ttl = policy.blockSeconds;
+      this.connection
+        .prepare(
+          `INSERT INTO defense_episodes
+        (tenant,service,revision,fingerprint,peer_fingerprint,id,policy_version,mode,identity_mode,opened,expires,decoy_id,denial_id,denial_signal)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        )
+        .run(
+          ...context,
+          randomUUID(),
+          policy.version,
+          policy.mode,
+          policy.identityMode,
+          now,
+          now + 1000 * ttl,
+          lure ? event.eventId : String(other.event_id),
+          lure ? String(other.event_id) : event.eventId,
+          lure ? String(other.signal) : signal,
+        );
+      this.connection
+        .prepare(
+          `UPDATE defense_events SET eligible=0 WHERE tenant=? AND service=?
+        AND revision=? AND fingerprint=? AND peer_fingerprint IS ? AND eligible=1`,
+        )
+        .run(...context);
+      return lure ? base : this.decide('BLOCK', ttl);
+    });
+  }
+
   prune() {
     const cutoff = this.clock() - week;
     this.transaction(() => {

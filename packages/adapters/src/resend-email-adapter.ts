@@ -30,12 +30,15 @@ export interface ResendEmailResult {
 /** Resend accepts at most 50 recipients per email. */
 export const RESEND_MAX_RECIPIENTS = 50;
 
-const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
-const NAMED_ADDRESS = /^[^<>"\r\n]{1,80}\s<([^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+)>$/;
+// Domain labels exclude '.', so each dot has exactly one match position: linear time (CodeQL js/polynomial-redos).
+const ADDRESS = /^[^\s@<>"]+@[^\s@<>".]+(?:\.[^\s@<>".]+)+$/;
+const NAMED_ADDRESS = /^[^<>"\r\n]{1,80}\s<([^\s@<>"]+@[^\s@<>".]+(?:\.[^\s@<>".]+)+)>$/;
+/** RFC 5321 path limit (254) plus the bounded display name. */
+const MAX_ADDRESS_LENGTH = 340;
 
 /** "a@b.co" or "Name <a@b.co>". Example: isEmailAddress('PatchCat <alertas@x.dev>') === true */
 export function isEmailAddress(value: string | undefined): boolean {
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || value.length > MAX_ADDRESS_LENGTH) return false;
   const trimmed = value.trim();
   return ADDRESS.test(trimmed) || NAMED_ADDRESS.test(trimmed);
 }

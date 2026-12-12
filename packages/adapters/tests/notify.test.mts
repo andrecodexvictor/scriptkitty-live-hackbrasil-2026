@@ -201,5 +201,14 @@ test('Resend email stays NOT_CONFIGURED without key, sender or valid recipients,
   assert.equal(called, false);
   assert.equal(isEmailAddress('PatchCat <alertas@scriptkitty.test>'), true);
   assert.equal(isEmailAddress('x\r\nBcc: y@z.test'), false);
+  assert.equal(isEmailAddress('ops@mail.scriptkitty.test'), true);
+  assert.equal(isEmailAddress('a@b..test'), false);
+  // ReDoS regression (CodeQL js/polynomial-redos): the payloads CodeQL reported must fail fast.
+  const started = performance.now();
+  for (const prefix of ['!@!.', '! <!@!.']) {
+    assert.equal(isEmailAddress(prefix + '!.'.repeat(150) + '"'), false);
+    assert.equal(isEmailAddress(prefix + '!.'.repeat(50_000) + '"'), false);
+  }
+  assert.ok(performance.now() - started < 200, 'email validation must stay linear');
   assert.throws(() => new ResendEmailAdapter({ endpoint: 'http://api.resend.com/emails' }), /https/);
 });

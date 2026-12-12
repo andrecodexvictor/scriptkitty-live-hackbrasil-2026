@@ -1,4 +1,4 @@
-async function request(path: string, options: RequestInit = {}) {
+export async function request(path: string, options: RequestInit = {}) {
   const send = () =>
     fetch(path, { ...options, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
   let response = await send();

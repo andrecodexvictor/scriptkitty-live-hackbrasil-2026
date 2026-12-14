@@ -76,4 +76,6 @@ Para não escrever o grafo à mão, o [conector do GitHub](../connectors/github/
 
 ## O que continua só com dados sintéticos
 
-`security.audit.start`, `security.audit.get` e `security.chainbreak.analyze` aceitam apenas os cenários do LAB. O avaliador consultivo (`security.judge.evaluate`) continua sendo o simulado.
+`security.audit.start`, `security.audit.get` e `security.chainbreak.analyze` aceitam apenas os cenários do LAB.
+
+O avaliador consultivo (`security.judge.evaluate`) funciona sobre análises de grafos de clientes. Ele é o simulado, a menos que o servidor em `production` tenha um provedor configurado e a chave do cliente tenha a permissão `security:judge`; veja o [guia do Coolify](final/COOLIFY.md).

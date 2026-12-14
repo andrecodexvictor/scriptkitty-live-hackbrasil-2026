@@ -91,6 +91,19 @@ Regras importantes:
 - Em `production` o cliente pode analisar o próprio grafo de acessos com `security.chainbreak.analyze_graph`; formato, limites e retenção estão em [`docs/GRAFO_DO_CLIENTE.md`](../GRAFO_DO_CLIENTE.md). As cópias ficam em `graphs.sqlite`, no mesmo volume.
 - As travas não mudam: nada é executado nos sistemas do cliente, e merge, deploy e execução externa continuam bloqueados.
 
+### Avaliador consultivo externo (opcional, só em `production`)
+
+| Variável | Valor | Observação |
+| --- | --- | --- |
+| `TYPESAFE_API_KEY` | Segredo no Coolify (marque como secreta) | Chave da conta na TypeSafe. Sem ela, o avaliador continua simulado |
+| `TYPESAFE_BASE_URL` | Opcional, `https://` | Padrão `https://api.typesafe.ai` |
+
+- Com a chave, `security.judge.evaluate` consulta o provedor externo. Sem a chave, ou em `SERVICE_MODE=lab`, a resposta vem do avaliador simulado e `security.status` informa isso. A demonstração pública nunca chama o provedor.
+- **O que sai do servidor:** um resumo da análise sem segredos. Leva identificadores de nós e arestas, referências de origem e hashes; o cliente aparece só como um hash. Em análises de grafos de clientes, esses identificadores podem conter nomes de repositórios e logins.
+- **Consentimento:** só chaves emitidas com a permissão "Pedir avaliação consultiva" (`security:judge`) disparam a chamada externa. O painel deixa essa permissão desmarcada por padrão. Sem ela, nem a auditoria (`security.audit.start`) consulta o provedor.
+- **Falha segura:** provedor fora do ar ou resposta inválida resulta em `PENDING_REVIEW`. A avaliação é consultiva, nunca define P0 sozinha e nunca libera merge ou deploy.
+- **Custo:** cada avaliação consome 15 unidades do plano do cliente e uma chamada na sua conta do provedor.
+
 ## 4. Verificação local
 
 Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instaladas.

@@ -170,3 +170,98 @@ test('production mode analyzes a customer graph over MCP, isolated per tenant; t
   const labCall = await labApi.rpc('/mcp', 'tools/call', { name: 'security.chainbreak.analyze_graph', arguments: { graphId: 'x', graph } });
   assert.equal(labCall.status, 403);
 });
+
+test('the external advisory judge runs only in production, only with the judge permission, and fails to human review', async (t) => {
+  const http = await import('node:http');
+  const PROVIDER_KEY = 'provider-test-key-used-only-in-tests';
+  const received = [];
+  let providerStatus = 200;
+  const provider = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      received.push({ url: req.url, authorization: req.headers.authorization, body: raw });
+      res.writeHead(providerStatus, { 'Content-Type': 'application/json' });
+      res.end(providerStatus === 200 ? JSON.stringify({
+        model: 'jev-test',
+        answers: {
+          evidence_sufficient: { type: 'noul', noul: 0.97 },
+          needs_manual_review: { type: 'noul', noul: 0.1 },
+          triage: { type: 'choice', choice: 'likely_actionable', confidence: 0.95, probabilities: { likely_actionable: 0.95 } },
+        },
+      }) : '{"error":"down"}');
+    });
+  });
+  await new Promise((resolve) => provider.listen(0, '127.0.0.1', resolve));
+  t.after(() => provider.close());
+  const judgeEnv = {
+    TYPESAFE_API_KEY: PROVIDER_KEY,
+    TYPESAFE_BASE_URL: `http://127.0.0.1:${provider.address().port}`,
+    TYPESAFE_ALLOW_LOOPBACK_HTTP: 'true',
+  };
+
+  const { env } = environment(t);
+  await assert.rejects(startPublicDemo({ ...env, ...judgeEnv, TYPESAFE_BASE_URL: 'http://provider.example.com' }), /https/);
+  await assert.rejects(startPublicDemo({ ...env, TYPESAFE_API_KEY: 'short' }), /TYPESAFE_API_KEY/);
+
+  const demo = await startPublicDemo({ ...env, ...judgeEnv });
+  t.after(demo.close);
+  const api = client(demo.port);
+  const connection = (await (await api.admin('/connections', {
+    method: 'POST', body: { name: 'Acme', tenantId: 'acme', planId: 'team' },
+  })).json()).connection;
+  const keyWith = async (scopes) => (await (await api.admin(`/connections/${connection.id}/keys`, {
+    method: 'POST', body: { name: 'Chave', durationMinutes: 60, scopes },
+  })).json()).token;
+  const call = async (token, name, args) =>
+    (await (await api.rpc('/mcp', 'tools/call', { name, arguments: args }, { Authorization: `Bearer ${token}` })).json()).result;
+
+  // Without the judge permission nothing leaves the server, even through the audit tool.
+  const analyst = await keyWith(['security:analyze', 'security:read', 'security:status']);
+  const audit = await call(analyst, 'security.audit.start', { fixtureId: 'payments-lab/unsafe-rollout' });
+  assert.notEqual(audit.isError, true, JSON.stringify(audit).slice(0, 300));
+  const refused = await call(analyst, 'security.judge.evaluate', { analysisId: audit.structuredContent.analysisId });
+  assert.equal(refused.isError, true);
+  assert.equal(received.length, 0);
+
+  const status = await call(analyst, 'security.status', {});
+  assert.match(JSON.stringify(status.structuredContent), /"LIVE"/);
+
+  const reviewer = await keyWith(['security:analyze', 'security:read', 'security:judge']);
+  const analyzed = (await call(reviewer, 'security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' })).structuredContent;
+  const judged = await call(reviewer, 'security.judge.evaluate', { analysisId: analyzed.analysisId });
+  assert.notEqual(judged.isError, true, JSON.stringify(judged).slice(0, 300));
+  const adjudication = judged.structuredContent.adjudication;
+  assert.equal(received.length, 1);
+  assert.equal(received[0].url, '/v1/systemone');
+  assert.equal(received[0].authorization, `Bearer ${PROVIDER_KEY}`);
+  // The provider gets a digest of the tenant and no customer credential.
+  assert.doesNotMatch(received[0].body, /sk_mcp_|"tenantId"|acme/);
+  assert.equal(adjudication.decisionSource, 'LIVE');
+  assert.equal(adjudication.mergeAllowed, false);
+  assert.equal(adjudication.deployAllowed, false);
+  assert.equal(adjudication.exploitConfirmed, false);
+  assert.equal(adjudication.requiresHumanReview, true);
+  assert.equal(adjudication.p0DefinedByJevAlone, false);
+  assert.doesNotMatch(JSON.stringify(judged), new RegExp(PROVIDER_KEY));
+
+  // Provider down: the answer is human review, never an approval.
+  providerStatus = 503;
+  const analyzedAgain = (await call(reviewer, 'security.chainbreak.analyze', { fixtureId: 'payments-lab/baseline' })).structuredContent;
+  const degraded = await call(reviewer, 'security.judge.evaluate', { analysisId: analyzedAgain.analysisId });
+  assert.notEqual(degraded.isError, true, JSON.stringify(degraded).slice(0, 300));
+  assert.equal(degraded.structuredContent.adjudication.status, 'PENDING_REVIEW');
+  assert.equal(received.length, 2);
+
+  // The anonymous LAB demo keeps the simulated judge even when a provider key is present.
+  providerStatus = 200;
+  const lab = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe', ...judgeEnv });
+  t.after(lab.close);
+  const labApi = client(lab.port);
+  const labRpc = async (name, args) => (await (await labApi.rpc('/mcp', 'tools/call', { name, arguments: args })).json()).result;
+  const labAnalysis = (await labRpc('security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' })).structuredContent;
+  const labJudged = await labRpc('security.judge.evaluate', { analysisId: labAnalysis.analysisId });
+  assert.notEqual(labJudged.isError, true);
+  assert.notEqual(labJudged.structuredContent.adjudication.decisionSource, 'LIVE');
+  assert.equal(received.length, 2);
+});

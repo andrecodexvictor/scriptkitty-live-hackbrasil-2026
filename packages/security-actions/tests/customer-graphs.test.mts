@@ -133,3 +133,15 @@ test('the plan limits how many services a tenant keeps and how long graphs are r
   assert.equal(customerGraphs.get('solo', 'loja', first.inputSha256), null);
   assert.equal(customerGraphs.countGraphs('solo'), 1);
 });
+
+test('the advisory review accepts an analysis of a customer graph and still requires a human', async (t) => {
+  const { runtime } = setup(t);
+  const reviewer = { ...principal('acme'), scopes: [...SCOPES, 'security:judge'] };
+  const analyzed = await runtime.engine.invoke('security.chainbreak.analyze_graph',
+    { graphId: 'pagamentos', graph: fixture('unsafe-rollout') }, { principal: reviewer });
+  const judged = await runtime.engine.invoke('security.judge.evaluate',
+    { analysisId: analyzed.analysisId, expectedInputSha256: analyzed.inputSha256 }, { principal: reviewer });
+  assert.equal(judged.adjudication.requiresHumanReview, true);
+  assert.equal(judged.adjudication.exploitConfirmed, false);
+  assert.notEqual(judged.adjudication.decisionSource, 'LIVE');
+});

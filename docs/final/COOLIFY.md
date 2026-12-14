@@ -88,7 +88,8 @@ Regras importantes:
   - o uso do plano sobrevive a reinícios e novos deploys;
   - cada chamada de cliente entra na auditoria (quem, qual ferramenta, quando, resultado e custo; nunca entradas, saídas ou credenciais), guardada por 365 dias e lida em `GET /api/admin/audit?tenantId=<cliente>&limit=<1 a 500>` com o token administrativo.
 - Cada chave pode ser emitida só com as permissões necessárias (ver status, ler, analisar, juiz, correção). O painel já sugere as três primeiras.
-- `production` não muda os dados analisados nem as travas: as ferramentas continuam sobre os cenários sintéticos do LAB, e merge, deploy e execução externa continuam bloqueados.
+- Em `production` o cliente pode analisar o próprio grafo de acessos com `security.chainbreak.analyze_graph`; formato, limites e retenção estão em [`docs/GRAFO_DO_CLIENTE.md`](../GRAFO_DO_CLIENTE.md). As cópias ficam em `graphs.sqlite`, no mesmo volume.
+- As travas não mudam: nada é executado nos sistemas do cliente, e merge, deploy e execução externa continuam bloqueados.
 
 ## 4. Verificação local
 

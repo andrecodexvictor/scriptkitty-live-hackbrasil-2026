@@ -14,6 +14,8 @@ import { createMcpAdminRouter } from './mcp-admin.mjs';
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
 
 const limit = 65536;
+// Production accepts a customer graph (up to 200 kB) plus its JSON-RPC envelope.
+const productionLimit = 262144;
 const config = {
   publicDemo: true,
   mode: 'LAB',
@@ -203,7 +205,7 @@ function sameHost(req) {
   }
 }
 
-function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false, managedKeysConfigured = false, requireCredential = false } = {}) {
+function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false, managedKeysConfigured = false, requireCredential = false, bodyLimit = limit } = {}) {
   const challenge = () => oauthConfig
     ? securityActions.oauthChallengeHeader(`${oauthConfig.publicBaseUrl}/.well-known/oauth-protected-resource`)
     : 'Bearer realm="ScriptKitty MCP"';
@@ -234,7 +236,7 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
   const requestLimit = routeLimit();
   api
     .route('/')
-    .post(requestLimit, express.json({ limit, inflate: false }), forward)
+    .post(requestLimit, express.json({ limit: bodyLimit, inflate: false }), forward)
     .delete(requestLimit, forward)
     // Streamable HTTP permits 405 when the server does not push unsolicited events.
     .get((req, res) => {
@@ -438,7 +440,12 @@ export async function startPublicDemo(env = process.env) {
     serviceStore,
     serviceMode: publicConfig.serviceMode,
   }));
+  // Customer graphs exist only in production: the anonymous LAB demo analyzes fixtures alone.
+  const customerGraphs = service.production
+    ? new securityActions.CustomerGraphStore({ dbPath: path.join(service.dataDir, 'graphs.sqlite') })
+    : undefined;
   const runtime = createSecurityActionRuntime({
+    customerGraphs,
     publicDemo: true,
     jevProvider: new MockTypeSafeJevProvider(),
     // The anonymous LAB demo keeps analyses in memory: visitors must not fill the disk.
@@ -467,6 +474,7 @@ export async function startPublicDemo(env = process.env) {
     }
     await Promise.all([mcp?.close(), agents?.close()]);
     runtime.close();
+    customerGraphs?.close();
     serviceStore?.close();
   };
   try {
@@ -486,7 +494,7 @@ export async function startPublicDemo(env = process.env) {
     };
     const options = {
       host: '127.0.0.1',
-      maxRequestBodyBytes: limit,
+      maxRequestBodyBytes: service.production ? productionLimit : limit,
       sessionTtlMs: SESSION_TTL_MS,
       maxSessions: MAX_MCP_SESSIONS,
       rateLimit: { maxRequests: 6000, windowMs: 60000 },
@@ -526,6 +534,7 @@ export async function startPublicDemo(env = process.env) {
       allowRemoteOAuth: true,
       managedKeysConfigured: Boolean(accessStore),
       requireCredential: service.production,
+      bodyLimit: service.production ? productionLimit : limit,
     };
     app.use(config.agentUrl, bridge(agents.url, token, allowedAgentTools, service.production ? remote : {}));
     app.use(

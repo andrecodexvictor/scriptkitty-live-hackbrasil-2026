@@ -45,6 +45,8 @@ COPY --chown=node:node scripts/edge/ ./scripts/edge/
 # um volume nomeado vazio herde a permissão. Sem MCP_KEY_HASH_SECRET o painel fica desligado (503).
 RUN mkdir -p /data && chown node:node /data && chmod 700 /data
 ENV MCP_ACCESS_DB_PATH=/data/mcp-access.json
+# Uso mensal por cliente e auditoria em disco. SERVICE_MODE=production também grava as análises aqui.
+ENV SERVICE_DATA_DIR=/data
 VOLUME ["/data"]
 USER node
 EXPOSE 8080

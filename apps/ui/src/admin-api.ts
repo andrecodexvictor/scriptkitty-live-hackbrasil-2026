@@ -109,7 +109,7 @@ export class McpAdminApi {
     return payload.connection as McpConnection;
   }
 
-  async createKey(connectionId: string, input: { name: string; durationMinutes: number }): Promise<CreatedMcpKey> {
+  async createKey(connectionId: string, input: { name: string; durationMinutes: number; scopes?: string[] }): Promise<CreatedMcpKey> {
     return await this.request(`/connections/${encodeURIComponent(connectionId)}/keys`, {
       method: 'POST',
       body: input,

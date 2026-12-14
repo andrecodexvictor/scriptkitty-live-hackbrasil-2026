@@ -120,6 +120,16 @@ function assertName(value: string, label: string): string {
   return name;
 }
 
+function assertScopes(value: unknown): StoredKey['scopes'] {
+  // Omitted scopes keep the historical behaviour: a key with every supported scope.
+  if (value === undefined || value === null) return [...OAUTH_SUPPORTED_SCOPES];
+  const supported = new Set<string>(OAUTH_SUPPORTED_SCOPES);
+  if (!Array.isArray(value) || value.length === 0 || value.some((scope) => typeof scope !== 'string' || !supported.has(scope))) {
+    throw new McpAccessError('INVALID_INPUT', `Escolha ao menos uma permissão entre: ${OAUTH_SUPPORTED_SCOPES.join(', ')}.`);
+  }
+  return OAUTH_SUPPORTED_SCOPES.filter((scope) => value.includes(scope));
+}
+
 function assertPlan(value: string): PlanId {
   if (!Object.prototype.hasOwnProperty.call(PLAN_CATALOG, value)) {
     throw new McpAccessError('INVALID_INPUT', 'Plano de assinatura desconhecido.');
@@ -288,7 +298,7 @@ export class McpAccessStore {
     };
   }
 
-  createKey(input: { connectionId: string; name: string; durationMinutes: number }): CreatedMcpAccessKey {
+  createKey(input: { connectionId: string; name: string; durationMinutes: number; scopes?: unknown }): CreatedMcpAccessKey {
     const connection = this.connectionById(input.connectionId);
     if (connection.status !== 'active') {
       throw new McpAccessError('CONFLICT', 'Reative a conexão antes de emitir uma chave.', 409);
@@ -299,6 +309,7 @@ export class McpAccessStore {
     if (!Number.isSafeInteger(input.durationMinutes) || input.durationMinutes < 1 || input.durationMinutes > MAX_TTL_MINUTES) {
       throw new McpAccessError('INVALID_INPUT', 'A duração da chave precisa ser um número inteiro de 1 a 525600 minutos.');
     }
+    const scopes = assertScopes(input.scopes);
     const nowMs = this.now().getTime();
     const id = randomUUID();
     const token = `sk_mcp_${id}_${randomBytes(32).toString('base64url')}`;
@@ -308,7 +319,7 @@ export class McpAccessStore {
       name: assertName(input.name, 'O nome da chave'),
       prefix: `sk_mcp_${id.slice(0, 8)}…`,
       digest: tokenDigest(token, this.hashSecret).toString('hex'),
-      scopes: [...OAUTH_SUPPORTED_SCOPES],
+      scopes,
       createdAt: new Date(nowMs).toISOString(),
       expiresAt: new Date(nowMs + input.durationMinutes * 60_000).toISOString(),
       revokedAt: null,

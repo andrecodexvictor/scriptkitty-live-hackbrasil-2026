@@ -71,6 +71,25 @@ Regras importantes:
 - O arquivo do banco é lido só na inicialização. Rode uma única réplica.
 - O painel não altera as travas do LAB: merge, deploy e execução externa continuam bloqueados.
 
+### Modo de serviço
+
+| Variável | Valor | Observação |
+| --- | --- | --- |
+| `SERVICE_MODE` | `lab` (padrão) ou `production` | Veja a diferença abaixo |
+| `SERVICE_DATA_DIR` | Já vem na imagem como `/data` | Uso mensal por cliente e auditoria ficam em `service.sqlite` |
+
+- **`lab`** é a demonstração pública: visitantes sem credencial usam o cliente sintético `payments-lab`, sem cobrança, e as análises ficam só em memória.
+- **`production`** é para clientes reais:
+  - `/mcp` e `/agent/mcp` respondem `401` a qualquer chamada sem chave gerenciada ou token OAuth válido, com ou sem cabeçalho `Origin`. O token interno da demonstração não existe nesse modo.
+  - As análises são gravadas em `analyses.sqlite`, no mesmo volume.
+  - O servidor não inicia sem `SERVICE_DATA_DIR` e sem chaves gerenciadas ou OAuth configurados.
+  - A demonstração ao vivo da vitrine para de funcionar nesse endereço. Use um endereço para a demonstração (`lab`) e outro para clientes (`production`).
+- Nos dois modos, com `SERVICE_DATA_DIR` configurado:
+  - o uso do plano sobrevive a reinícios e novos deploys;
+  - cada chamada de cliente entra na auditoria (quem, qual ferramenta, quando, resultado e custo; nunca entradas, saídas ou credenciais), guardada por 365 dias e lida em `GET /api/admin/audit?tenantId=<cliente>&limit=<1 a 500>` com o token administrativo.
+- Cada chave pode ser emitida só com as permissões necessárias (ver status, ler, analisar, juiz, correção). O painel já sugere as três primeiras.
+- `production` não muda os dados analisados nem as travas: as ferramentas continuam sobre os cenários sintéticos do LAB, e merge, deploy e execução externa continuam bloqueados.
+
 ## 4. Verificação local
 
 Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instaladas.
@@ -78,6 +97,7 @@ Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instalad
 ```sh
 npm run audit:local
 node --test packages/security-actions/tests/oauth-plans.test.mts
+node --test scripts/production-mode.test.mjs
 npm audit --audit-level=high
 npm --prefix vercel-app audit --audit-level=high
 docker build -f Dockerfile.live -t scriptkitty-live:lab .

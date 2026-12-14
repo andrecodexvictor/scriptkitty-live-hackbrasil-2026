@@ -167,6 +167,14 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
               <label class="admin-field"><span>Conexão</span><select name="connectionId" id="admin-key-connection" required></select></label>
               <label class="admin-field"><span>Nome da chave</span><input name="name" required minlength="2" maxlength="80" placeholder="Ex.: Claude do time financeiro" /></label>
               <label class="admin-field"><span>Duração</span><select name="durationMinutes"><option value="60">1 hora</option><option value="1440" selected>24 horas</option><option value="10080">7 dias</option><option value="43200">30 dias</option><option value="129600">90 dias</option><option value="525600">1 ano</option></select><small>A contagem começa no servidor quando a chave é criada.</small></label>
+              <fieldset class="admin-field admin-scopes"><legend>Permissões</legend>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:status" checked /><span>Ver status</span></label>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:read" checked /><span>Ler análises e evidências</span></label>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:analyze" checked /><span>Rodar análises</span></label>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:judge" /><span>Pedir avaliação do juiz</span></label>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:remediate" /><span>Gerar proposta de correção</span></label>
+                <small>Marque só o que este cliente de IA precisa.</small>
+              </fieldset>
               <button class="admin-button admin-button--primary admin-button--full" id="admin-create-key" type="submit">Gerar chave temporária</button>
             </form>
           </section>
@@ -403,6 +411,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
       created = await api.createKey(String(data.get('connectionId') ?? ''), {
         name: String(data.get('name') ?? ''),
         durationMinutes: Number(data.get('durationMinutes')),
+        scopes: data.getAll('scopes').map(String),
       });
       focusBeforeModal = document.activeElement;
       keyForm.reset();

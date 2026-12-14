@@ -15,7 +15,7 @@ export function inline(text) {
     });
 }
 
-const slug = (text) =>
+export const slug = (text) =>
   text
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

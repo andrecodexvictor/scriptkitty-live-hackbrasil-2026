@@ -1,3 +1,5 @@
+> **Nota (2026-12-14):** cores, fontes e formas descritas abaixo foram substituídas pelo sistema em [`../../DESIGN.md`](../../DESIGN.md). Em caso de conflito, vale o arquivo da raiz.
+
 # ScriptKitty Live — Visual Design System (`DESIGN.md`)
 
 ## Brand Anchor

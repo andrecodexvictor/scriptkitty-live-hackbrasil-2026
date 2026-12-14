@@ -7,7 +7,7 @@ export function createLiveLab() {
   const panel = document.createElement('section');
   panel.id = 'ao-vivo';
   panel.setAttribute('aria-labelledby', 'lab-title');
-  panel.innerHTML = `<header><div><small>PATCHCAT / MCP · LAB</small><h2 id="lab-title"></h2></div>
+  panel.innerHTML = `<header><div><h2 id="lab-title"></h2></div>
     <div class="lab-actions"><button class="btn" type="button"></button><a class="btn btn-primary"></a></div></header>
     <div class="lab-body"><pre tabindex="0"></pre><div class="lab-graph" tabindex="0"></div></div>
     <p role="status"></p>`;

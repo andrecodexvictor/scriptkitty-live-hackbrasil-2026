@@ -18,7 +18,7 @@ export const esc = (value) =>
 
 export const OG_IMAGE = '/brand/og-image.png';
 export const FONTS_HREF =
-  'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap';
 
 const LOCALE = { pt: 'pt_BR', en: 'en_US' };
 const HTML_LANG = { pt: 'pt-BR', en: 'en' };
@@ -64,7 +64,7 @@ export function renderDocument({ lang, head, cssHref, body }) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0C121A" />
+    <meta name="theme-color" content="#0b0c0b" />
     <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
     <link rel="alternate" type="text/markdown" href="/index.md" title="ScriptKitty Live em Markdown" />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="Índice para agentes de IA" />

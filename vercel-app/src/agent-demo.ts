@@ -1,12 +1,12 @@
 import { connectAgents, endpoint, type AgentConnection } from './web-mcp';
-import sample from './payments-verification.json';
+import sample from './payments-verification.json' with { type: 'json' };
 import './agent-demo.css';
 
 export function agentDemo() {
   const section = document.createElement('section');
   section.id = 'agentes';
   section.setAttribute('aria-labelledby', 'agent-title');
-  section.innerHTML = `<div><small>WEBMCP / STREAMABLE HTTP</small><h2 id="agent-title"></h2>
+  section.innerHTML = `<div><h2 id="agent-title"></h2>
  <p class="agent-intro"></p><p class="agent-channel"></p>
  <div class="agent-link" hidden><input readonly aria-label="MCP URL"><button type="button" class="btn"></button></div>
  <details hidden><summary></summary><ul></ul></details></div>

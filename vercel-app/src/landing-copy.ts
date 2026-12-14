@@ -4,6 +4,9 @@
 // Só importa plans.ts e não usa sintaxe exclusiva do TypeScript (o Node importa este arquivo).
 
 import { CONTACT_URL, REPO_URL, type PlanLang } from './plans.ts';
+import { renderPatchCatSvg } from './mascot.ts';
+import { SITE_PAGES } from './site-pages.ts';
+import verification from './payments-verification.json' with { type: 'json' };
 
 export const ATTACKS_SOURCE_URL =
   'https://www.checkpoint.com/pt/press-releases/check-point-softwares-2026-cyber-security-report-shows-global-attacks-reach-record-levels-as-ai-accelerates-the-threat-landscape/';
@@ -218,12 +221,130 @@ export const LANDING: Record<PlanLang, LandingCopy> = {
   },
 };
 
+/** Para quem a primeira dobra fala: dono de negócio (texto simples) ou dev (produto e comando). */
+export type Audience = 'business' | 'dev';
+
+export const DEFAULT_SITE_URL = 'https://scriptkitty.live';
+
+interface ProductCopy {
+  audienceLabel: string;
+  audience: Record<Audience, string>;
+  devTitle: string;
+  devLead: string;
+  devCta: string;
+  devSecondary: string;
+  copy: string;
+  copied: string;
+  worksWith: string;
+  whatTitles: string[];
+  mapKinds: [string, string, string, string];
+  mapValues: [string, string];
+  approveKept: string;
+  approveLock: string;
+  pathLabel: string;
+  connectTitle: string;
+  connectLead: string;
+  connectPoints: string[];
+  connectLink: string;
+  connectClients: string;
+  recorded: string;
+  ask: string;
+  termKept: string;
+}
+
+/** Texto novo da vitrine de produto. Os fatos vêm das páginas /conectar/ e do recibo payments-verification.json. */
+export const PRODUCT: Record<PlanLang, ProductCopy> = {
+  pt: {
+    audienceLabel: 'Quem é você',
+    audience: { business: 'Tenho um negócio', dev: 'Sou dev' },
+    devTitle: 'Veja a exposição antes do rollout.',
+    devLead:
+      'Para equipes de engenharia e segurança. Rastreie rotas de exposição nas permissões de agentes e MCP e confira se a correção preserva os fluxos legítimos.',
+    devCta: 'Começar grátis',
+    devSecondary: 'Conectar outro cliente',
+    copy: 'Copiar',
+    copied: 'Copiado',
+    worksWith: 'Funciona com os assistentes que falam MCP',
+    whatTitles: ['Mapa de acessos', 'Caminho do invasor', 'Correção mínima', 'Você aprova'],
+    mapKinds: ['Identidade', 'Ferramenta', 'Dados', 'Destino'],
+    mapValues: ['Dados restritos', 'Receptor externo'],
+    approveKept: 'mantida',
+    approveLock: 'aguarda você',
+    pathLabel: 'Caminho de risco no laboratório de pagamentos',
+    connectTitle: 'Conecte em um comando',
+    connectLead:
+      'O PatchCat fala MCP. Cole o endereço do laboratório no cliente que você já usa e peça, em português, a revisão das permissões.',
+    connectPoints: [
+      'Laboratório público com dados sintéticos de pagamentos, sem login',
+      '8 ferramentas no catálogo: análise, correção, evidências e auditoria',
+      'Conexão com login (OAuth) para os seus projetos: em preparação',
+    ],
+    connectLink: 'Passo a passo de cada cliente',
+    connectClients: 'Cliente MCP',
+    recorded: 'Exemplo gravado · dados sintéticos',
+    ask: 'Qual acesso devo remover para proteger os pagamentos sem interromper o serviço?',
+    termKept: 'preservados',
+  },
+  en: {
+    audienceLabel: 'Who you are',
+    audience: { business: 'I run a business', dev: 'I’m a developer' },
+    devTitle: 'See where a permission leads.',
+    devLead:
+      'For engineering and security teams reviewing agent and MCP permissions. Trace exposure through the graph and check whether the fix preserves legitimate workflows.',
+    devCta: 'Start for free',
+    devSecondary: 'Connect another client',
+    copy: 'Copy',
+    copied: 'Copied',
+    worksWith: 'Works with assistants that speak MCP',
+    whatTitles: ['Access map', 'The attacker’s path', 'Smallest fix', 'You approve'],
+    mapKinds: ['Identity', 'Tool', 'Data', 'Destination'],
+    mapValues: ['Restricted data', 'External recipient'],
+    approveKept: 'kept',
+    approveLock: 'waits for you',
+    pathLabel: 'Risky path in the payments lab',
+    connectTitle: 'Connect with one command',
+    connectLead:
+      'PatchCat speaks MCP. Paste the lab address into the client you already use and ask it, in plain words, to review permissions.',
+    connectPoints: [
+      'Public lab with synthetic payment data, no sign-in',
+      '8 tools in the catalog: analysis, fix, evidence and audit',
+      'Connection with sign-in (OAuth) for your own projects: being prepared',
+    ],
+    connectLink: 'Step by step for each client',
+    connectClients: 'MCP client',
+    recorded: 'Recorded example · synthetic data',
+    ask: 'What access should I remove to protect payments without disrupting the service?',
+    termKept: 'preserved',
+  },
+};
+
 const esc = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const ext = 'rel="noopener noreferrer"';
+const arrow = '<span aria-hidden="true">→</span>';
+const pagePath = (key: string, lang: PlanLang) => SITE_PAGES.find((page) => page.key === key)!.paths[lang];
+const mcpUrl = (origin: string) => origin + '/agent/mcp';
 
-/** Botões da primeira dobra. */
+export const COPY_ICON =
+  '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.4" /><path d="M10.5 3.5v-.25A1.25 1.25 0 0 0 9.25 2h-6A1.25 1.25 0 0 0 2 3.25v6A1.25 1.25 0 0 0 3.25 10.5h.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>';
+
+function copyButton(lang: PlanLang, value: string): string {
+  const t = PRODUCT[lang];
+  return `<button type="button" class="copy-btn" data-copy="${esc(value)}" data-label="${esc(t.copy)}" data-done="${esc(t.copied)}">${COPY_ICON}<span>${esc(t.copy)}</span></button>`;
+}
+
+/** Trechos de conexão por cliente, iguais aos da página /conectar/. */
+export function connectSnippets(origin: string): { id: string; label: string; file: string; code: string }[] {
+  const url = mcpUrl(origin);
+  return [
+    { id: 'claude-code', label: 'Claude Code', file: 'terminal', code: `claude mcp add --transport http patchcat ${url}` },
+    { id: 'cursor', label: 'Cursor', file: '~/.cursor/mcp.json', code: JSON.stringify({ mcpServers: { patchcat: { url } } }, null, 2) },
+    { id: 'vscode', label: 'VS Code', file: '.vscode/mcp.json', code: JSON.stringify({ servers: { patchcat: { type: 'http', url } } }, null, 2) },
+  ];
+}
+
+/** Botões da primeira dobra (texto para leigos). */
 export function renderHeroActions(lang: PlanLang): string {
   const t = LANDING[lang];
   return `<div class="hero-actions">
@@ -233,24 +354,161 @@ export function renderHeroActions(lang: PlanLang): string {
     <p class="hero-lab-note">${esc(t.heroLab)}</p>`;
 }
 
-/** Problema, o que faz, como funciona e para quem (logo depois da primeira dobra). */
-export function renderStorySections(lang: PlanLang): string {
+/** Palco do modo dev: o comando e a resposta gravada do laboratório. */
+export function renderDevStage(lang: PlanLang, origin: string): string {
+  const t = PRODUCT[lang];
+  const v = verification;
+  const command = connectSnippets(origin)[0].code;
+  const line = (key: string, value: string) => `  <span class="t-dim">${key.padEnd(22)}</span>${value}`;
+  const term = [
+    `<span class="t-dim">$</span> <span class="t-ink">${esc(command)}</span>`,
+    '',
+    `<span class="t-dim">&gt;</span> <span class="t-ink">${esc(t.ask)}</span>`,
+    '',
+    `<span class="t-ink">scriptkitty_chainbreak_analyze</span>  <span class="t-dim">${esc(v.rollout.fixtureId)}</span>`,
+    line('finding', `<span class="t-risk">${esc(v.finding)}</span>`),
+    line('policy', esc(v.policy)),
+    line('routes', String(v.rollout.routes)),
+    '',
+    '<span class="t-ink">scriptkitty_remediation_spec</span>',
+    line('removeEdge', esc(v.counterfactual.removedEdge)),
+    line('routes', `${v.rollout.routes} → <span class="t-ok">${v.counterfactual.routes}</span>`),
+    line('workflows', `<span class="t-ok">${v.counterfactual.preserved}/${v.counterfactual.operations}</span> ${esc(t.termKept)}`),
+    line('requiresHumanApproval', `<span class="t-warn">${String(v.requiresHumanApproval)}</span>`),
+  ].join('\n');
+  return `<section class="stage" id="dev-stage" aria-label="${esc(t.recorded)}">
+    <div class="stage-bar"><span>patchcat · mcp</span>${copyButton(lang, command)}</div>
+    <pre class="term" tabindex="0">${term}</pre>
+    <div class="stage-foot"><span>${esc(t.recorded)}</span><a class="film-link" href="${pagePath('connect', lang)}">${esc(t.devSecondary)} ${arrow}</a></div>
+  </section>`;
+}
+
+/** Primeira dobra. `stage` é o palco à direita (o filme do caso ou o terminal); sem ele, só o texto. */
+export function renderHero(
+  lang: PlanLang,
+  options: { audience?: Audience; stage?: string; interactive?: boolean; origin?: string } = {},
+): string {
   const t = LANDING[lang];
+  const p = PRODUCT[lang];
+  const audience = options.audience ?? 'business';
+  const dev = audience === 'dev';
+  const origin = options.origin ?? DEFAULT_SITE_URL;
+  const switcher = options.interactive
+    ? `<div class="audience-switch" role="group" aria-label="${esc(p.audienceLabel)}">
+        ${(['business', 'dev'] as const)
+          .map(
+            (id) =>
+              `<button type="button" id="audience-${id}" data-audience="${id}" aria-pressed="${id === audience}">${esc(p.audience[id])}</button>`,
+          )
+          .join('')}
+      </div>`
+    : '';
+  const actions = dev
+    ? `<div class="copy-line"><code>${esc(connectSnippets(origin)[0].code)}</code>${copyButton(lang, connectSnippets(origin)[0].code)}</div>
+       <div class="hero-actions">
+         <a class="btn btn-primary btn-lg" href="${REPO_URL}" ${ext}>${esc(p.devCta)}</a>
+         <a class="btn btn-secondary btn-lg" href="${pagePath('connect', lang)}">${esc(p.devSecondary)}</a>
+       </div>
+       <p class="hero-lab-note">${esc(t.heroLab)}</p>`
+    : renderHeroActions(lang);
+  return `<div class="hero-band">
+      <section class="hero-section" data-audience="${audience}">
+        <div class="hero-intro">
+          ${switcher}
+          <h1 class="hero-display-title">${esc(dev ? p.devTitle : t.heroTitle)}</h1>
+          <p class="hero-lead">${esc(dev ? p.devLead : t.heroLead)}</p>
+          ${actions}
+        </div>
+        ${options.stage ?? ''}
+      </section>
+    </div>`;
+}
+
+/** Faixa com os clientes MCP documentados em /conectar/. */
+export function renderWorksWith(lang: PlanLang): string {
+  const base = pagePath('connect', lang);
+  const clients: [string, string][] = [
+    ['Claude', 'claude'],
+    ['Claude Code', 'claude-code'],
+    ['ChatGPT', 'chatgpt'],
+    ['Cursor', 'cursor'],
+    ['VS Code', 'vscode'],
+  ];
+  return `<section class="works-with" aria-label="${esc(PRODUCT[lang].worksWith)}">
+      <div class="works-with-inner">
+        <p>${esc(PRODUCT[lang].worksWith)}</p>
+        <ul>${clients.map(([name, id]) => `<li><a href="${base}#${id}">${name}</a></li>`).join('')}</ul>
+      </div>
+    </section>`;
+}
+
+function pathArt(lang: PlanLang): string {
+  const p = PRODUCT[lang];
+  const kinds = p.mapKinds.map((kind) => kind.toUpperCase());
+  return `<svg viewBox="0 0 560 190" role="img" aria-label="${esc(p.pathLabel)}">
+      <defs><marker id="proof-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0l6 3-6 3Z" fill="context-stroke" /></marker></defs>
+      <path d="M160 40h44" class="film-route" pathLength="1" marker-end="url(#proof-arrow)" />
+      <path d="M356 40h44" class="film-route film-risk-route" pathLength="1" marker-end="url(#proof-arrow)" />
+      <path d="M280 64v52" class="film-route film-risk-route" pathLength="1" marker-end="url(#proof-arrow)" />
+      <g class="film-node film-identity"><rect x="8" y="16" width="152" height="48" rx="6" /><text x="84" y="36" class="film-node-kind">${esc(kinds[0])}</text><text x="84" y="54">support-agent</text></g>
+      <g class="film-node"><rect x="204" y="16" width="152" height="48" rx="6" /><text x="280" y="36" class="film-node-kind">${esc(kinds[1])} MCP</text><text x="280" y="54">report-exporter</text></g>
+      <g class="film-node"><rect x="400" y="16" width="152" height="48" rx="6" /><text x="476" y="36" class="film-node-kind">${esc(kinds[3])}</text><text x="476" y="54">${esc(p.mapValues[1])}</text></g>
+      <g class="film-node film-node-risk"><rect x="204" y="116" width="152" height="48" rx="6" /><text x="280" y="136" class="film-node-kind">${esc(kinds[2])}</text><text x="280" y="154">${esc(p.mapValues[0])}</text></g>
+      <text x="8" y="150" class="film-status film-status-risk">PATH_VALIDATED · P1</text>
+    </svg>`;
+}
+
+function whatArt(lang: PlanLang, index: number): string {
+  const p = PRODUCT[lang];
+  const v = verification;
+  if (index === 0) {
+    const rows: [string, string, string][] = [
+      [p.mapKinds[0], 'support-agent', ''],
+      [p.mapKinds[1], 'report-exporter', ''],
+      [p.mapKinds[2], 'customer-payment-pii', 'risk'],
+      [p.mapKinds[3], 'external-recipient', 'warn'],
+    ];
+    return `<ul class="access-map">${rows
+      .map(([kind, value, tone]) => `<li${tone ? ` data-tone="${tone}"` : ''}><span>${esc(kind)}</span>${esc(value)}</li>`)
+      .join('')}</ul>`;
+  }
+  if (index === 1) return `<div class="path-art">${pathArt(lang)}</div>`;
+  if (index === 2)
+    return `<pre class="proof-diff"><span class="d-hdr">policies/payments-lab/report-exporter-rollout.yaml</span><span class="d-hdr">@@ -24,3 +24,0 @@</span><span class="d-del">- edge: ${esc(v.counterfactual.removedEdge)}</span><span class="d-del">-   can_read: customer-payment-pii  # RESTRICTED</span><span class="d-add">+ # ${v.rollout.routes} → ${v.counterfactual.routes} · requiresHumanApproval: ${String(v.requiresHumanApproval)}</span></pre>`;
+  return `<ul class="approve-list">${v.workflows
+    .map((id) => `<li>${esc(id)}<span>${esc(p.approveKept)}</span></li>`)
+    .join('')}<li data-tone="lock">mergeAllowed: false<span>${esc(p.approveLock)}</span></li></ul>`;
+}
+
+/** Problema, o que faz, como funciona, conectar e para quem (logo depois da primeira dobra). */
+export function renderStorySections(lang: PlanLang, origin: string = DEFAULT_SITE_URL): string {
+  const t = LANDING[lang];
+  const p = PRODUCT[lang];
+  const snippets = connectSnippets(origin);
   return `
     <section id="problema" class="story-band" aria-labelledby="problema-title">
       <div class="story-inner story-split">
         <h2 id="problema-title" class="story-title">${esc(t.problemTitle)}</h2>
         <div class="story-prose">
-          ${t.problemText.map((p) => `<p>${esc(p)}</p>`).join('')}
+          ${t.problemText.map((text) => `<p>${esc(text)}</p>`).join('')}
           <p class="story-source"><a href="${ATTACKS_SOURCE_URL}" ${ext}>${esc(t.problemSource)}</a></p>
         </div>
       </div>
     </section>
 
-    <section id="o-que-faz" class="story-band story-band-alt" aria-labelledby="o-que-faz-title">
+    <section id="o-que-faz" class="story-band" aria-labelledby="o-que-faz-title">
       <div class="story-inner">
-        <h2 id="o-que-faz-title" class="story-title">${esc(t.whatTitle)}</h2>
-        <ul class="what-list">${t.whatItems.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+        <div class="story-head">
+          <h2 id="o-que-faz-title" class="story-title">${esc(t.whatTitle)}</h2>
+        </div>
+        <ul class="proof-grid">${t.whatItems
+          .map(
+            (item, i) => `<li class="proof-cell">
+            <div class="proof-art">${whatArt(lang, i)}</div>
+            <div class="proof-copy"><h3>${esc(p.whatTitles[i])}</h3><p>${esc(item)}</p></div>
+          </li>`,
+          )
+          .join('')}</ul>
       </div>
     </section>
 
@@ -278,12 +536,45 @@ export function renderStorySections(lang: PlanLang): string {
       </div>
     </section>
 
-    <section id="para-quem" class="story-band story-band-alt" aria-labelledby="para-quem-title">
-      <div class="story-inner">
-        <h2 id="para-quem-title" class="story-title">${esc(t.whoTitle)}</h2>
-        <div class="who-grid">
-          ${t.who.map((w) => `<article class="who-card"><h3>${esc(w.title)}</h3><p>${esc(w.text)}</p></article>`).join('')}
+    <section id="conectar" class="story-band" aria-labelledby="conectar-title">
+      <div class="story-inner connect-split">
+        <div class="connect-copy">
+          <h2 id="conectar-title" class="story-title">${esc(p.connectTitle)}</h2>
+          <p>${esc(p.connectLead)}</p>
+          <ul>${p.connectPoints.map((point) => `<li>${esc(point)}</li>`).join('')}</ul>
+          <a class="film-link" href="${pagePath('connect', lang)}">${esc(p.connectLink)} ${arrow}</a>
         </div>
+        <div class="stage" data-connect>
+          <div class="stage-bar">
+            <div class="stage-tabs" role="tablist" aria-label="${esc(p.connectClients)}">
+              ${snippets
+                .map(
+                  (s, i) =>
+                    `<button type="button" role="tab" id="connect-tab-${s.id}" data-connect-tab="${s.id}" aria-controls="connect-panel-${s.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${s.label}</button>`,
+                )
+                .join('')}
+            </div>
+          </div>
+          ${snippets
+            .map(
+              (s, i) => `<div role="tabpanel" id="connect-panel-${s.id}" aria-labelledby="connect-tab-${s.id}" data-connect-panel="${s.id}"${i === 0 ? '' : ' hidden'}>
+            <pre class="term" tabindex="0"><span class="t-ink">${esc(s.code)}</span></pre>
+            <div class="stage-foot"><span class="mono">${esc(s.file)}</span>${copyButton(lang, s.code)}</div>
+          </div>`,
+            )
+            .join('')}
+        </div>
+      </div>
+    </section>
+
+    <section id="para-quem" class="story-band" aria-labelledby="para-quem-title">
+      <div class="story-inner">
+        <div class="story-head">
+          <h2 id="para-quem-title" class="story-title">${esc(t.whoTitle)}</h2>
+        </div>
+        <ul class="who-rows">
+          ${t.who.map((w) => `<li><h3>${esc(w.title)}</h3><p>${esc(w.text)}</p></li>`).join('')}
+        </ul>
       </div>
     </section>`;
 }
@@ -293,7 +584,7 @@ export function renderFaq(lang: PlanLang): string {
   const t = LANDING[lang];
   return `
     <section id="perguntas" class="story-band" aria-labelledby="perguntas-title">
-      <div class="story-inner">
+      <div class="story-inner faq-split">
         <h2 id="perguntas-title" class="story-title">${esc(t.faqTitle)}</h2>
         <div class="faq-list">
           ${t.faq.map((f) => `<details class="faq-item"><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}
@@ -308,6 +599,7 @@ export function renderFinalCta(lang: PlanLang): string {
   return `
     <section id="comecar" class="story-band final-cta" aria-labelledby="comecar-title">
       <div class="story-inner final-cta-inner">
+        <div class="final-mascot" aria-hidden="true">${renderPatchCatSvg('verified', { size: 72, label: 'PatchCat' })}</div>
         <h2 id="comecar-title" class="story-title">${esc(t.finalTitle)}</h2>
         <p>${esc(t.finalText)}</p>
         <div class="hero-actions">

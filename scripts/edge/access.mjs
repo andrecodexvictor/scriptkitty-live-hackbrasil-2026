@@ -67,8 +67,9 @@ function withoutTrailingSlash(path) {
 
 // `machinePaths`: API routes whose clients cannot run the browser PoW worker (MCP, OAuth discovery).
 // They skip only the challenge; bans, traps, scoring and rate limits still apply.
-export function accessControl(env = process.env, { machinePaths = [] } = {}) {
+export function accessControl(env = process.env, { machinePaths = [], machinePathPrefixes = [] } = {}) {
   const machine = new Set(machinePaths);
+  const machinePrefixes = machinePathPrefixes.map((prefix) => withoutTrailingSlash(prefix));
   const mode = env.CERBERUS_MODE ?? 'suspect';
   const rate = Number(env.PUBLIC_RATE_LIMIT ?? 180);
   if (
@@ -165,7 +166,8 @@ export function accessControl(env = process.env, { machinePaths = [] } = {}) {
       return mode === 'observe' ? next() : decoy(res);
     }
     if (/\b(sqlmap|nuclei|ffuf|nikto|masscan)\b/i.test(req.get('user-agent') ?? '')) state.add(3);
-    if (machine.has(withoutTrailingSlash(req.path))) return next();
+    const requestPath = withoutTrailingSlash(req.path);
+    if (machine.has(requestPath) || machinePrefixes.some((prefix) => requestPath.startsWith(prefix + '/'))) return next();
     const cookie = req.get('cookie')?.match(/(?:^|;\s*)__cerberus=([^;]+)/)?.[1];
     const required = levelFor(state.score);
     if (cookie && proofs.valid(cookie, 'pass', identity, required.level)) return next();

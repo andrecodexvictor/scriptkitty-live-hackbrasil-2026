@@ -39,8 +39,13 @@ COPY --chown=node:node --from=lab /build/runtime/ ./
 COPY --chown=node:node --from=lab /build/apps/ui/dist ./apps/ui/dist
 COPY --chown=node:node --from=landing /web/dist ./vercel-app/dist
 COPY --chown=node:node fixtures ./fixtures
-COPY --chown=node:node scripts/serve-public-demo.mjs ./scripts/
+COPY --chown=node:node scripts/serve-public-demo.mjs scripts/mcp-admin.mjs ./scripts/
 COPY --chown=node:node scripts/edge/ ./scripts/edge/
+# Volume persistente das conexões MCP e dos hashes das chaves. O diretório nasce do usuário node para que
+# um volume nomeado vazio herde a permissão. Sem MCP_KEY_HASH_SECRET o painel fica desligado (503).
+RUN mkdir -p /data && chown node:node /data && chmod 700 /data
+ENV MCP_ACCESS_DB_PATH=/data/mcp-access.json
+VOLUME ["/data"]
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=25s --timeout=4s CMD wget -q -O - http://127.0.0.1:8080/healthz || exit 1

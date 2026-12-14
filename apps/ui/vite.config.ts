@@ -11,6 +11,10 @@ export default defineConfig({
     cssMinify: true,
     sourcemap: false,
     rollupOptions: {
+      input: {
+        console: 'index.html',
+        admin: 'admin/index.html',
+      },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {

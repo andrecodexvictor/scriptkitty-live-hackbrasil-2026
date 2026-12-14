@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import * as securityActions from '@script-kitty/security-actions';
 import { agentCatalog } from './edge/agent-catalog.mjs';
 import { accessControl, routeLimit } from './edge/access.mjs';
+import { createMcpAdminRouter } from './mcp-admin.mjs';
 
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
 
@@ -191,7 +192,7 @@ function sameHost(req) {
   }
 }
 
-function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false } = {}) {
+function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false, managedKeysConfigured = false } = {}) {
   const api = express.Router();
   const quota = new SessionQuota();
   const tokenOwner = (clientAuth) => {
@@ -200,7 +201,7 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
   };
   api.use((req, res, next) => {
     const clientAuth = req.get('authorization');
-    const isRemoteOAuth = Boolean(allowRemoteOAuth && oauthConfig && clientAuth);
+    const isRemoteOAuth = Boolean(allowRemoteOAuth && (oauthConfig || managedKeysConfigured) && clientAuth);
     if (!isRemoteOAuth && (!sameHost(req) || req.get('sec-fetch-site') === 'cross-site')) {
       res.locals.score?.(2);
       return res.status(403).json({ error: 'origin_denied' });
@@ -224,7 +225,7 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
     });
   async function forward(req, res) {
     const clientAuth = req.get('authorization');
-    const isRemoteOAuth = Boolean(allowRemoteOAuth && oauthConfig && clientAuth);
+    const isRemoteOAuth = Boolean(allowRemoteOAuth && (oauthConfig || managedKeysConfigured) && clientAuth);
 
     if (isRemoteOAuth && tokenLimiter) {
       const rate = tokenLimiter.check(`oauth:${clientAuth}`);
@@ -355,6 +356,7 @@ export async function startPublicDemo(env = process.env) {
   app.use(accessControl(env, {
     machinePaths: ['/mcp', config.agentUrl, '/.well-known/oauth-protected-resource',
       '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'],
+    machinePathPrefixes: ['/api/admin'],
   }));
 
   // RFC 9728 & RFC 8414 OAuth discovery for Remote MCP (Frente 7)
@@ -378,7 +380,28 @@ export async function startPublicDemo(env = process.env) {
   app.get('/api/demo-config', (req, res) => res.json(config));
 
   const token = randomBytes(32).toString('hex');
-  const plans = oauthConfig?.plans;
+  const accessDbPath = env.MCP_ACCESS_DB_PATH?.trim();
+  const accessHashSecret = env.MCP_KEY_HASH_SECRET?.trim();
+  const adminToken = env.MCP_ADMIN_TOKEN?.trim() || null;
+  if (adminToken && adminToken.length < 32) throw new Error('MCP_ADMIN_TOKEN precisa ter pelo menos 32 caracteres');
+  // Configuração pela metade não pode passar em silêncio: o painel ficaria fora do ar sem ninguém saber.
+  // MCP_ACCESS_DB_PATH sozinho é aceito porque a imagem já traz um caminho padrão no volume.
+  if (accessHashSecret && !accessDbPath) throw new Error('MCP_KEY_HASH_SECRET exige MCP_ACCESS_DB_PATH');
+  if (adminToken && !accessHashSecret) throw new Error('MCP_ADMIN_TOKEN exige MCP_KEY_HASH_SECRET e MCP_ACCESS_DB_PATH');
+  const accessStore = accessDbPath && accessHashSecret
+    ? new securityActions.McpAccessStore({ dbPath: accessDbPath, hashSecret: accessHashSecret })
+    : null;
+  const plans = oauthConfig?.plans ?? (accessStore
+    ? new securityActions.PlanLedger({ unmeteredTenants: ['payments-lab'] })
+    : undefined);
+  if (accessStore && plans) accessStore.applyPlanAssignments(plans);
+  app.use('/api/admin', createMcpAdminRouter({
+    store: accessStore,
+    adminToken,
+    plans,
+    requestLimit: routeLimit(),
+    McpAccessError: securityActions.McpAccessError,
+  }));
   const runtime = createSecurityActionRuntime({
     publicDemo: true,
     jevProvider: new MockTypeSafeJevProvider(),
@@ -422,14 +445,20 @@ export async function startPublicDemo(env = process.env) {
       tokens: staticTokens,
     };
     const mcpOptions = { ...options, port: Number(env.MCP_PORT ?? 3847) };
-    if (oauthConfig) {
+    if (oauthConfig || accessStore) {
       delete mcpOptions.tokens;
-      mcpOptions.authenticateToken = securityActions.combineAuthenticators(
-        staticTokens, securityActions.createOAuthAuthenticator(oauthConfig.auth, { plans })
-      );
-      mcpOptions.wwwAuthenticate = securityActions.oauthChallengeHeader(
-        oauthConfig.publicBaseUrl + '/.well-known/oauth-protected-resource'
-      );
+      const oauthAuthenticator = oauthConfig
+        ? securityActions.createOAuthAuthenticator(oauthConfig.auth, { plans })
+        : null;
+      const remoteAuthenticator = async (presented) => {
+        const managedPrincipal = accessStore?.authenticateToken(presented) ?? null;
+        if (managedPrincipal) return managedPrincipal;
+        return oauthAuthenticator ? oauthAuthenticator(presented) : null;
+      };
+      mcpOptions.authenticateToken = securityActions.combineAuthenticators(staticTokens, remoteAuthenticator);
+      mcpOptions.wwwAuthenticate = oauthConfig
+        ? securityActions.oauthChallengeHeader(oauthConfig.publicBaseUrl + '/.well-known/oauth-protected-resource')
+        : 'Bearer realm="ScriptKitty MCP"';
     }
     const consoleCatalog = agentCatalog(runtime.engine, { portable: false });
     mcp = await startMcpHttpServer(consoleCatalog, mcpOptions);
@@ -444,9 +473,12 @@ export async function startPublicDemo(env = process.env) {
         oauthConfig,
         tokenLimiter,
         allowRemoteOAuth: true,
+        managedKeysConfigured: Boolean(accessStore),
       })
     );
 
+    app.get(/^\/admin$/, (req, res) => res.redirect(301, '/admin/'));
+    app.use('/admin', site('../apps/ui/dist/admin/'));
     app.get(/^\/console$/, (req, res) => res.redirect(301, '/console/'));
     app.use('/console', site('../apps/ui/dist/'));
     app.use(site('../vercel-app/dist/'));

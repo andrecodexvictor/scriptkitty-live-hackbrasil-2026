@@ -44,3 +44,6 @@ __pycache__/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# Banco local de testes do painel MCP (contém hashes de chaves)
+.tmp-mcp-admin/

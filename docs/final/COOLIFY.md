@@ -11,6 +11,8 @@ O servidor roda em LAB. O contêiner entrega a vitrine, o console e duas rotas M
 | `/mcp` | Demo pública sem token ou sessão OAuth com Bearer quando configurado |
 | `/agent/mcp` | Demo pública com nomes portáveis para agentes |
 | `/.well-known/oauth-protected-resource` e `/.well-known/oauth-authorization-server` | Metadados de descoberta ou 503 quando OAuth está desligado |
+| `/admin/` | Painel de clientes e chaves MCP. Sem as três variáveis do painel responde 503 |
+| `/api/admin/*` | API do painel, só com o token administrativo |
 
 Ambas as rotas MCP aceitam POST e DELETE. O GET opcional de eventos retorna 405. A versão estática da Vercel não inclui o servidor MCP.
 
@@ -45,6 +47,29 @@ A imagem usa `CERBERUS_MODE=observe`. O gate em `scripts/edge/` aceita `observe`
 Preserve a barra final do emissor conforme a declaração `iss`. Use HTTPS. Ajuste `OAUTH_AUTHORIZATION_ENDPOINT`, `OAUTH_TOKEN_ENDPOINT` e `OAUTH_REGISTRATION_ENDPOINT` conforme o provedor. Os padrões dos dois primeiros usam os caminhos `/authorize` e `/oauth/token` do emissor.
 
 O mapa associa a declaração `tenant_id` ao plano. `team`, `business` e `enterprise` permitem acesso remoto. `community` e tenants ausentes ficam sem acesso remoto. O identificador `payments-lab` é reservado. Configuração incompleta ou sem plano elegível mantém a descoberta desligada. JSON inválido ou plano desconhecido impede a inicialização. Os contadores ficam na memória do processo e reiniciam com ele. Não use esses contadores para faturamento.
+
+### Painel de chaves MCP
+
+O painel em `/admin/` cadastra clientes, emite chaves com validade de 1 hora a 1 ano, revoga chaves e suspende conexões. O servidor guarda só o hash HMAC de cada chave. A chave completa aparece uma única vez, na tela de emissão. O cliente usa `Authorization: Bearer sk_mcp_…` em `/mcp`.
+
+| Variável | Onde | Como gerar |
+| --- | --- | --- |
+| `MCP_ADMIN_TOKEN` | Segredo no Coolify (marque como secreta) | `openssl rand -base64 48`. Mínimo de 32 caracteres. É a senha do painel |
+| `MCP_KEY_HASH_SECRET` | Segredo no Coolify (marque como secreta) | `openssl rand -base64 48`. Mínimo de 32 caracteres |
+| `MCP_ACCESS_DB_PATH` | Já vem na imagem como `/data/mcp-access.json` | Mude só se trocar o volume |
+
+1. Em **Persistent Storage**, crie um volume com destino **`/data`**. Sem volume, clientes e chaves somem a cada novo deploy.
+2. Cadastre as duas variáveis secretas e faça o deploy.
+3. Acesse `https://scriptkitty.live/admin/` e entre com o `MCP_ADMIN_TOKEN`. Ele fica só na memória da aba.
+
+Regras importantes:
+
+- **Não troque `MCP_KEY_HASH_SECRET` depois de emitir chaves.** Todas as chaves existentes deixam de funcionar.
+- Para trocar o `MCP_ADMIN_TOKEN`, altere a variável e reinicie. As chaves dos clientes continuam válidas.
+- Configuração pela metade impede a inicialização: `MCP_ADMIN_TOKEN` sem `MCP_KEY_HASH_SECRET`, ou o segredo sem caminho do banco.
+- Dez tokens administrativos errados em 15 minutos bloqueiam a origem com 429.
+- O arquivo do banco é lido só na inicialização. Rode uma única réplica.
+- O painel não altera as travas do LAB: merge, deploy e execução externa continuam bloqueados.
 
 ## 4. Verificação local
 

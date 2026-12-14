@@ -1,0 +1,142 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+
+// Tentativas erradas do token de administração: 10 a cada 15 minutos por origem já identificada pela borda.
+// Só respostas 401 contam: erros comuns do administrador (cliente duplicado, por exemplo) não bloqueiam o painel.
+function failedAuthLimit() {
+  return rateLimit({
+    windowMs: 15 * 60_000, limit: 10, legacyHeaders: false, skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+    keyGenerator: (_req, res) => res.locals.visit.origin.key,
+    handler: (_req, res) => res.status(429).json({
+      error: 'too_many_attempts',
+      message: 'Muitas tentativas com token inválido. Aguarde 15 minutos.',
+    }),
+  });
+}
+
+function sameSecret(presented, configured) {
+  const left = createHash('sha256').update(presented, 'utf8').digest();
+  const right = createHash('sha256').update(configured, 'utf8').digest();
+  return timingSafeEqual(left, right);
+}
+
+function sameHost(req) {
+  const origin = req.get('origin');
+  if (origin === undefined) return true;
+  try {
+    const parsed = new URL(origin);
+    return ['https:', 'http:'].includes(parsed.protocol) && parsed.origin === origin && parsed.host === req.get('host');
+  } catch {
+    return false;
+  }
+}
+
+function bearer(req) {
+  const match = /^Bearer\s+(.+)$/i.exec(req.get('authorization')?.trim() ?? '');
+  return match?.[1]?.trim() ?? '';
+}
+
+/**
+ * Administration is disabled unless both an independent admin token and a configured access store
+ * exist. Customer keys never grant access to these routes.
+ */
+export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError }) {
+  const api = express.Router();
+  api.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  // O limite vem antes da autenticação: senão tentativas com token errado ficariam sem teto.
+  api.use(requestLimit);
+  api.use(failedAuthLimit());
+  api.use((req, res, next) => {
+    if (!store || !adminToken) {
+      return res.status(503).json({
+        status: 'NOT_CONFIGURED',
+        error: 'mcp_admin_not_configured',
+        message: 'Configure MCP_ADMIN_TOKEN, MCP_KEY_HASH_SECRET e MCP_ACCESS_DB_PATH.',
+      });
+    }
+    if (!sameHost(req) || req.get('sec-fetch-site') === 'cross-site') {
+      return res.status(403).json({ error: 'origin_denied' });
+    }
+    const credential = bearer(req);
+    if (!credential || !sameSecret(credential, adminToken)) {
+      res.locals.score?.(2);
+      return res.set('WWW-Authenticate', 'Bearer realm="ScriptKitty administration"').status(401).json({ error: 'unauthorized' });
+    }
+    next();
+  });
+  api.use(express.json({ limit: 16_384, inflate: false }));
+
+  api.get('/overview', (_req, res) => {
+    res.json({
+      mode: 'LAB',
+      productionTested: false,
+      externalExecution: false,
+      deployAllowed: false,
+      mcpPath: '/mcp',
+      connections: store.listConnections(),
+      keys: store.listKeys(),
+    });
+  });
+
+  api.post('/connections', (req, res, next) => {
+    try {
+      const connection = store.createConnection({
+        name: req.body?.name,
+        tenantId: req.body?.tenantId,
+        planId: req.body?.planId,
+      }, plans);
+      res.status(201).json({ connection });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  api.patch('/connections/:id', (req, res, next) => {
+    try {
+      res.json({ connection: store.setConnectionStatus(req.params.id, req.body?.status) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  api.post('/connections/:id/keys', (req, res, next) => {
+    try {
+      const created = store.createKey({
+        connectionId: req.params.id,
+        name: req.body?.name,
+        durationMinutes: req.body?.durationMinutes,
+      });
+      res.set('Cache-Control', 'no-store').status(201).json({
+        ...created,
+        mcpPath: '/mcp',
+        notice: 'A chave só é exibida esta vez.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  api.post('/keys/:id/revoke', (req, res, next) => {
+    try {
+      res.json({ key: store.revokeKey(req.params.id) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  api.use((error, _req, res, _next) => {
+    if (error instanceof McpAccessError) {
+      return res.status(error.httpStatus).json({ error: error.code, message: error.message });
+    }
+    if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
+      return res.status(error.type === 'entity.too.large' ? 413 : 400).json({ error: 'invalid_request' });
+    }
+    res.status(500).json({ error: 'administration_failed', message: 'Não foi possível concluir a operação de administração.' });
+  });
+  return api;
+}

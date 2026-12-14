@@ -4,7 +4,7 @@ import { hostedLab } from './lab-client';
 import { createLiveLab } from './live-lab';
 import { renderArchitecture } from './architecture';
 import { mountRuntimeDefense, renderRuntimeDefense } from './runtime-defense';
-import verification from './payments-verification.json';
+import verification from './payments-verification.json' with { type: 'json' };
 import { mountCaseFilm, renderCaseFilm } from './case-film';
 import {
   mapMascotStateToPose,
@@ -12,7 +12,8 @@ import {
   type MascotState,
 } from './mascot';
 import { PLANS_COPY, renderPlanCards, renderPlanNotes } from './plans';
-import { LANDING, renderFaq, renderFinalCta, renderHeroActions, renderStorySections } from './landing-copy';
+import { renderDevStage, renderFaq, renderFinalCta, renderHero, renderStorySections, renderWorksWith, type Audience } from './landing-copy';
+import { renderFooter, renderHeader } from './chrome';
 import {
   renderScenarioGraphSvg,
   VERCEL_SCENARIOS,
@@ -22,7 +23,6 @@ import {
 type Lang = 'en' | 'pt';
 type Theme = 'dark' | 'light';
 
-import { REPO_URL } from './plans';
 import { SITE_PAGES } from './site-pages';
 const verificationUrl = new URL("./payments-verification.json", import.meta.url).href;
 
@@ -200,9 +200,15 @@ function writeSession(key: string, val: string): void {
 
 const attachAgents = agentDemo();
 let liveLab: ReturnType<typeof createLiveLab> | undefined;
-// A URL manda no idioma inicial: /en/ abre em inglês; a raiz respeita a escolha da sessão.
-const pathLang: Lang | null = /^\/en(\/|$)/.test(location.pathname) ? 'en' : null;
-let currentLang: Lang = pathLang ?? (readSession('scriptkitty.vercel.lang') === 'en' ? 'en' : 'pt');
+// O idioma vem do endereço: /en/ abre em inglês, a raiz em português.
+const currentLang: Lang = /^\/en(\/|$)/.test(location.pathname) ? 'en' : 'pt';
+// Para quem a primeira dobra fala. ?para=dev (ou ?for=dev) abre direto no modo dev.
+const audienceParam = new URLSearchParams(location.search);
+let audience: Audience =
+  (audienceParam.get('para') ?? audienceParam.get('for')) === 'dev' || readSession('scriptkitty.vercel.audience') === 'dev'
+    ? 'dev'
+    : 'business';
+let connectClient = 'claude-code';
 let stepsShown = false;
 let currentTheme: Theme = readSession('scriptkitty.vercel.theme') === 'light' ? 'light' : 'dark';
 let activeScenarioId: ScenarioId = 'payments-lab/unsafe-rollout';
@@ -251,7 +257,7 @@ function render(focusId = document.activeElement?.id): void {
   const workflowCount = `${sc.operations.filter((operation) => operation.preserved).length}/${sc.operations.length}`;
   const isPt = currentLang === 'pt';
   const lang = currentLang;
-  const L = LANDING[lang];
+  const home = SITE_PAGES.find((page) => page.key === 'home')!;
 
   const app = document.getElementById('app');
   if (!app) return;
@@ -291,51 +297,18 @@ function render(focusId = document.activeElement?.id): void {
   stopFilm?.();
   const previousVideo = app.querySelector<HTMLVideoElement>('.demo-player video');
   app.innerHTML = `
-    <a class="skip-link" href="#main-content">${t.skip}</a>
-    <header class="topbar">
-      <div class="topbar-left">
-        <a class="brand-mark" href="#main-content">
-          <img src="/brand/favicon.svg" alt="" width="28" height="28" decoding="async" />
-          <span class="brand-name">ScriptKitty Live</span>
-          <span class="brand-agent-tag">/ PatchCat</span>
-        </a>
-      </div>
-
-      <nav class="topbar-nav" aria-label="${isPt ? 'Seções' : 'Sections'}">
-        <a class="nav-link" href="#como-funciona">${t.navHow}</a>
-        <a class="nav-link" href="#para-quem">${isPt ? 'Para quem' : 'Who it’s for'}</a>
-        <a class="nav-link" href="#planos">${isPt ? 'Planos' : 'Plans'}</a>
-        <a class="nav-link" href="#perguntas">${isPt ? 'Perguntas' : 'FAQ'}</a>
-        <a class="nav-link" href="#video-produto">${isPt ? 'Demonstração' : 'Demo'}</a>
-        <a class="nav-link" href="#por-dentro"><span class="nav-full">${isPt ? 'Detalhes técnicos' : 'Technical details'}</span><span class="nav-short">${isPt ? 'Técnico' : 'Tech'}</span></a>
-      </nav>
-
-      <div class="topbar-right">
-        <button class="icon-btn" id="btn-toggle-theme" type="button">
-          ${currentTheme === 'dark' ? t.themeLight : t.themeDark}
-        </button>
-        <select id="select-lang" class="topbar-select" aria-label="Interface Language">
-          <option value="en" ${currentLang === 'en' ? 'selected' : ''}>EN</option>
-          <option value="pt" ${currentLang === 'pt' ? 'selected' : ''}>PT</option>
-        </select>
-      </div>
-    </header>
+    ${renderHeader(lang, 'home', home.paths[lang === 'pt' ? 'en' : 'pt'])}
 
     <main id="main-content">
-      <div class="hero-band">
-        <section class="hero-section">
-          <div class="hero-intro">
-            <p class="hero-kicker">ScriptKitty Live</p>
-            <h1 class="hero-display-title">${L.heroTitle}</h1>
-            <p class="hero-lead">${L.heroLead}</p>
-            ${renderHeroActions(lang)}
-            <a class="lab-jump" hidden href="#ao-vivo"></a>
-          </div>
-          ${renderCaseFilm(isPt)}
-        </section>
-      </div>
+      ${renderHero(lang, {
+        audience,
+        interactive: true,
+        origin: location.protocol === 'https:' ? location.origin : undefined,
+        stage: audience === 'dev' ? renderDevStage(lang, location.protocol === 'https:' ? location.origin : 'https://scriptkitty.live') : renderCaseFilm(isPt),
+      })}
+      ${renderWorksWith(lang)}
 
-      ${renderStorySections(lang)}
+      ${renderStorySections(lang, location.protocol === 'https:' ? location.origin : undefined)}
 
       <section id="video-produto" class="product-demo" aria-labelledby="product-demo-title">
         <div class="product-demo-copy">
@@ -375,7 +348,7 @@ function render(focusId = document.activeElement?.id): void {
         </figure>
       </section>
 
-      <section id="planos" class="story-band story-band-alt" aria-labelledby="planos-title">
+      <section id="planos" class="story-band" aria-labelledby="planos-title">
         <div class="story-inner">
           <div class="story-head">
             <h2 id="planos-title" class="story-title">${PLANS_COPY[lang].heading}</h2>
@@ -396,6 +369,7 @@ function render(focusId = document.activeElement?.id): void {
           <p>${isPt
             ? 'Daqui para baixo, a parte técnica: o laboratório ao vivo, a conexão com agentes de IA, o explorador de cenários e a arquitetura. Tudo com dados sintéticos.'
             : 'From here on, the technical side: the live lab, the AI agent connection, the scenario explorer and the architecture. All with synthetic data.'}</p>
+          <a class="lab-jump film-link" hidden href="#ao-vivo"></a>
         </div>
       </div>
       <div hidden id="lab-slot"></div>
@@ -714,23 +688,7 @@ function render(focusId = document.activeElement?.id): void {
       </section>
     </main>
 
-    <footer class="site-footer">
-      <div class="footer-inner">
-        <span class="footer-meta">${t.footerText}</span>
-        <nav class="footer-links" aria-label="${isPt ? 'Páginas' : 'Pages'}">
-          ${SITE_PAGES.filter((page) => page.key !== 'home').map((page) => `<a href="${page.paths[lang]}">${page.nav[lang]}</a>`).join('')}
-        </nav>
-        <div class="footer-links">
-          <a href="/index.md">Markdown</a>
-          <a href="/llms.txt">${isPt ? 'Guia para IA' : 'AI guide'}</a>
-          <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="#console">${t.navConsole}</a>
-          <a href="#trust">${t.navTrust}</a>
-          <a href="#architecture">${isPt ? 'Arquitetura' : 'Architecture'}</a>
-          <a href="#runtime-defense">Runtime</a>
-        </div>
-      </div>
-    </footer>
+    ${renderFooter(lang, { theme: currentTheme })}
   `;
 
   revealSteps(app);
@@ -770,12 +728,53 @@ function render(focusId = document.activeElement?.id): void {
     render();
   });
 
-  document.getElementById('select-lang')?.addEventListener('change', (e) => {
-    const val = (e.target as HTMLSelectElement).value === 'pt' ? 'pt' : 'en';
-    currentLang = val;
-    writeSession('scriptkitty.vercel.lang', currentLang);
-    render();
+  app.querySelectorAll<HTMLButtonElement>('button[data-audience]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const next = button.dataset.audience === 'dev' ? 'dev' : 'business';
+      if (next === audience) return;
+      audience = next;
+      writeSession('scriptkitty.vercel.audience', audience);
+      render(button.id);
+    });
   });
+
+  app.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const label = button.querySelector('span');
+      void navigator.clipboard?.writeText(button.dataset.copy ?? '').then(() => {
+        button.dataset.copied = 'true';
+        if (label) label.textContent = button.dataset.done ?? '';
+        window.setTimeout(() => {
+          button.dataset.copied = 'false';
+          if (label) label.textContent = button.dataset.label ?? '';
+        }, 1600);
+      });
+    });
+  });
+
+  const connectTabs = Array.from(app.querySelectorAll<HTMLButtonElement>('[data-connect-tab]'));
+  const showConnect = (id: string, focus = false) => {
+    connectClient = id;
+    connectTabs.forEach((tab) => {
+      const active = tab.dataset.connectTab === id;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && focus) tab.focus();
+    });
+    app.querySelectorAll<HTMLElement>('[data-connect-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.connectPanel !== id;
+    });
+  };
+  connectTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => showConnect(tab.dataset.connectTab!));
+    tab.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      showConnect(connectTabs[(index + step + connectTabs.length) % connectTabs.length].dataset.connectTab!, true);
+    });
+  });
+  showConnect(connectClient);
 
   document.querySelectorAll('[data-investigate]').forEach((link) => {
     link.addEventListener('click', (event) => {

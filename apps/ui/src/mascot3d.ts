@@ -2,7 +2,7 @@
  * @file apps/ui/src/mascot3d.ts
  * @description Precision geometric PatchCat telemetry canvas renderer (`MotionCatMascot3D`)
  * preserving the `MascotControllerHandle` API across `idle`, `scanning`, `alert`, and `success`
- * states while rendering the angular dark-graphite (`#0C121A`) + ice-blue (`#79B7F3`) /
+ * states while rendering the angular near-black (`#0b0c0b`) + mint (`#9cf3a7`) /
  * emerald (`#64CDB1`) / violet (`#A594F9`) / amber (`#EDBA6C`) / coral (`#F08589`) PatchCat geometry.
  */
 
@@ -19,10 +19,10 @@ interface MascotPalette {
 }
 
 export const PATCHCAT_CANVAS_COLORS = {
-  graphite: '#0C121A',
-  graphitePlane: '#111C28',
-  graphiteFacet: '#162330',
-  iceBlue: '#79B7F3',
+  graphite: '#0b0c0b',
+  graphitePlane: '#141615',
+  graphiteFacet: '#1c1f1d',
+  mint: '#9cf3a7',
   emerald: '#64CDB1',
   violet: '#A594F9',
   amber: '#EDBA6C',
@@ -30,7 +30,7 @@ export const PATCHCAT_CANVAS_COLORS = {
 } as const;
 
 export const PATCHCAT_REVIEW_PALETTE: MascotPalette = {
-  surfaceTint: '#111C28',
+  surfaceTint: '#141615',
   outerRing: 'rgba(237, 186, 108, 0.42)',
   primaryAccent: PATCHCAT_CANVAS_COLORS.amber,
   secondaryAccent: PATCHCAT_CANVAS_COLORS.amber,
@@ -42,8 +42,8 @@ export const PATCHCAT_REVIEW_PALETTE: MascotPalette = {
 const STATE_PALETTES: Record<MascotState, MascotPalette> = {
   idle: {
     surfaceTint: PATCHCAT_CANVAS_COLORS.graphitePlane,
-    outerRing: 'rgba(121, 183, 243, 0.34)',
-    primaryAccent: PATCHCAT_CANVAS_COLORS.iceBlue,
+    outerRing: 'rgba(156, 243, 167, 0.34)',
+    primaryAccent: PATCHCAT_CANVAS_COLORS.mint,
     secondaryAccent: PATCHCAT_CANVAS_COLORS.violet,
     headFill: PATCHCAT_CANVAS_COLORS.graphite,
     facetFill: PATCHCAT_CANVAS_COLORS.graphiteFacet,
@@ -52,7 +52,7 @@ const STATE_PALETTES: Record<MascotState, MascotPalette> = {
   scanning: {
     surfaceTint: PATCHCAT_CANVAS_COLORS.graphitePlane,
     outerRing: 'rgba(165, 148, 249, 0.72)',
-    primaryAccent: PATCHCAT_CANVAS_COLORS.iceBlue,
+    primaryAccent: PATCHCAT_CANVAS_COLORS.mint,
     secondaryAccent: PATCHCAT_CANVAS_COLORS.violet,
     headFill: PATCHCAT_CANVAS_COLORS.graphite,
     facetFill: PATCHCAT_CANVAS_COLORS.graphiteFacet,

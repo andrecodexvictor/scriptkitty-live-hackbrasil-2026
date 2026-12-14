@@ -40,7 +40,7 @@ function graphArt(scene: Scene, isPt: boolean): string {
       <path d="M188 78h81" class="film-route" pathLength="1" ${arrow} />
       <path d="M355 102v30q0 12-12 12H117q-12 0-12 12v28" class="film-route ${cut ? 'film-cut' : exposed ? 'film-risk-route' : ''}" pathLength="1" ${cut ? '' : arrow} />
       <path d="M355 102v82" class="film-route ${exposed ? 'film-risk-route' : ''}" pathLength="1" ${arrow} />
-      ${cut ? '<circle cx="105" cy="165" r="11" fill="#171a18" stroke="#a1aaa2" /><path d="m100 160 10 10m-10 0 10-10" stroke="#a1aaa2" stroke-width="2" />' : ''}
+      ${cut ? '<g class="film-cut-mark"><circle cx="105" cy="165" r="11" /><path d="m100 160 10 10m-10 0 10-10" /></g>' : ''}
       <g class="film-node film-identity">
         <rect x="20" y="53" width="168" height="49" rx="6" />
         <text x="104" y="74" class="film-node-kind">${isPt ? 'IDENTIDADE' : 'IDENTITY'}</text>
@@ -69,7 +69,7 @@ function sceneArt(scene: Scene, isPt: boolean): string {
   const caption = scene[isPt ? 'pt' : 'en'];
   const summary = `
     <g class="film-verdict">
-      <path d="M230 80v151" stroke="#454c46" />
+      <path d="M230 80v151" class="film-rule" />
       <text class="film-number" x="20" y="140">${rollout.pathsCount} → ${mitigated.pathsCount}</text>
       <text class="film-key" x="20" y="174">${isPt ? 'rotas proibidas' : 'forbidden routes'}</text>
       <text class="film-number" x="253" y="140">${preserved}/${mitigated.operations.length}</text>
@@ -81,30 +81,32 @@ function sceneArt(scene: Scene, isPt: boolean): string {
       <marker id="film-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse">
         <path d="M0 0l6 3-6 3Z" fill="context-stroke" />
       </marker>
-      <pattern id="film-grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0v16" fill="none" stroke="#bfd7c3" stroke-opacity=".12" /></pattern>
+      <pattern id="film-grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0v16" fill="none" class="film-grid-line" /></pattern>
     </defs>
-    <path d="M0 0h460v286H0Z" fill="#141715" />
+    <path d="M0 0h460v286H0Z" class="film-bg" />
     <path d="M0 0h460v286H0Z" fill="url(#film-grid)" />
     <text x="20" y="28" class="film-key">PAYMENTS LAB</text>
-    <path d="M20 36h421" stroke="#454c46" />
+    <path d="M20 36h421" class="film-rule" />
     ${scene.id === 'verify' ? summary : graphArt(scene, isPt)}
   </svg>`;
 }
 
 export function renderCaseFilm(isPt: boolean): string {
-  return `<section class="case-film" id="case-film" aria-label="${isPt ? 'Fluxo do ScriptKitty Live' : 'ScriptKitty Live workflow'}">
+  return `<section class="stage case-film" id="case-film" aria-label="${isPt ? 'Fluxo do ScriptKitty Live' : 'ScriptKitty Live workflow'}">
+    <div class="stage-bar">
+      <div class="stage-tabs film-steps" role="group" aria-label="${isPt ? 'Cenas' : 'Scenes'}">
+        ${CASE_SCENES.map((scene, index) => `<button type="button" id="film-step-${index}" data-film-step="${index}">${scene[isPt ? 'pt' : 'en'].label}</button>`).join('')}
+      </div>
+      <span class="film-scope">${isPt ? 'Dados sintéticos' : 'Synthetic data'}</span>
+    </div>
     <div id="film-art" class="film-art"></div>
     <div class="film-content">
       <div class="film-caption" aria-live="polite" aria-atomic="true">
         <h2 id="film-title"></h2>
         <p id="film-summary"></p>
       </div>
-      <div class="film-steps" role="group" aria-label="${isPt ? 'Cenas' : 'Scenes'}">
-        ${CASE_SCENES.map((scene, index) => `<button type="button" id="film-step-${index}" data-film-step="${index}">${scene[isPt ? 'pt' : 'en'].label}</button>`).join('')}
-      </div>
-      <p class="film-scope">${isPt ? 'Demo com dados sintéticos' : 'Demo with synthetic data'}</p>
       <div class="film-actions">
-        <button type="button" class="btn btn-secondary" id="film-play"></button>
+        <button type="button" class="btn btn-secondary btn-xs" id="film-play"></button>
         <a id="film-open" class="film-link" href="#console">${isPt ? 'Abrir no explorador' : 'Open in explorer'} <span aria-hidden="true">→</span></a>
       </div>
     </div>

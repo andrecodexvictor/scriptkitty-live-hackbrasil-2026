@@ -1,12 +1,11 @@
 #agentes {
-  max-width: 1440px;
+  max-width: calc(var(--page) + 2 * var(--gutter));
   margin: auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: clamp(20px, 5vw, 80px);
-  padding: 48px 24px;
+  padding: var(--section) var(--gutter);
   scroll-margin-top: 90px;
-  border-top: 1px solid var(--border);
 }
 #agentes > div {
   min-width: 0;
@@ -15,8 +14,10 @@
   align-content: start;
 }
 #agentes h2 {
-  font-size: clamp(1.8rem, 3vw, 2.9rem);
-  letter-spacing: -0.035em;
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+  font-weight: 420;
+  letter-spacing: -0.022em;
   line-height: 1.1;
 }
 #agentes small,
@@ -46,7 +47,7 @@
   color: var(--ink);
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   font-family: var(--font-mono);
 }
 #agentes summary {
@@ -69,6 +70,6 @@
 @media (max-width: 760px) {
   #agentes {
     grid-template-columns: minmax(0, 1fr);
-    padding: 32px 16px;
+    padding: 56px var(--gutter);
   }
 }

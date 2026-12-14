@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toHtml, toMarkdown } from './blocks.mjs';
+import { inline, slug, toHtml, toMarkdown } from './blocks.mjs';
 import { PAGES } from './pages.mjs';
 import { esc, renderDocument, renderHead, siteOrigin, OG_IMAGE } from './site.mjs';
 import { PLANS, PLANS_COPY, REPO_URL, renderPlanCards, renderPlanNotes } from '../src/plans.ts';
@@ -18,9 +18,11 @@ import {
   OBJECTIVE,
   renderFaq,
   renderFinalCta,
-  renderHeroActions,
+  renderHero,
   renderStorySections,
+  renderWorksWith,
 } from '../src/landing-copy.ts';
+import { renderFooter, renderHeader } from '../src/chrome.ts';
 
 const dist = (name) => fileURLToPath(new URL('../dist/' + name, import.meta.url));
 const write = (name, content) => {
@@ -34,49 +36,13 @@ const cssHref = indexHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/[^"
 if (!cssHref) throw new Error('prerender: built stylesheet not found in dist/index.html');
 
 const T = {
-  pt: { skip: 'Ir para o conteúdo', menu: 'Páginas', other: 'EN', otherLabel: 'Read in English', home: 'Início', footer: 'ScriptKitty Live e PatchCat · Licença MIT · Modo laboratório com dados sintéticos' },
-  en: { skip: 'Skip to content', menu: 'Pages', other: 'PT', otherLabel: 'Ler em português', home: 'Home', footer: 'ScriptKitty Live and PatchCat · MIT License · Lab mode with synthetic data' },
+  pt: { home: 'Início', toc: 'Nesta página' },
+  en: { home: 'Home', toc: 'On this page' },
 };
 
 const pathOf = (key, lang) => PAGES.find((p) => p.key === key).paths[lang];
-
-function header(lang, currentKey, otherPath) {
-  const links = PAGES.map((p) => {
-    const current = p.key === currentKey ? ' aria-current="page"' : '';
-    return `<a class="nav-link" href="${p.paths[lang]}"${current}>${esc(p.nav[lang])}</a>`;
-  }).join('\n          ');
-  return `    <a class="skip-link" href="#main-content">${T[lang].skip}</a>
-    <header class="topbar">
-      <div class="topbar-left">
-        <a class="brand-mark" href="${pathOf('home', lang)}">
-          <img src="/brand/favicon.svg" alt="" width="28" height="28" decoding="async" />
-          <span class="brand-name">ScriptKitty Live</span>
-          <span class="brand-agent-tag">/ PatchCat</span>
-        </a>
-      </div>
-      <nav class="topbar-nav" aria-label="${T[lang].menu}">
-          ${links}
-      </nav>
-      <div class="topbar-right">
-        <a class="icon-btn" href="${otherPath}" hreflang="${lang === 'pt' ? 'en' : 'pt-BR'}" lang="${lang === 'pt' ? 'en' : 'pt-BR'}" aria-label="${T[lang].otherLabel}">${T[lang].other}</a>
-      </div>
-    </header>`;
-}
-
-function footer(lang) {
-  const links = PAGES.map((p) => `<a href="${p.paths[lang]}">${esc(p.nav[lang])}</a>`).join('\n          ');
-  return `    <footer class="site-footer">
-      <div class="footer-inner">
-        <span class="footer-meta">${T[lang].footer}</span>
-        <nav class="footer-links" aria-label="${lang === 'pt' ? 'Mais páginas' : 'More pages'}">
-          ${links}
-          <a href="/llms.txt">llms.txt</a>
-          <a href="/sitemap.xml">Sitemap</a>
-          <a href="${REPO_URL}" rel="noopener noreferrer">GitHub</a>
-        </nav>
-      </div>
-    </footer>`;
-}
+const header = (lang, currentKey, otherPath) => '    ' + renderHeader(lang, currentKey, otherPath);
+const footer = (lang) => '    ' + renderFooter(lang);
 
 // ---------- JSON-LD ----------
 const organization = {
@@ -167,18 +133,10 @@ function homeMain(lang) {
     .map((pg) => `<li><a href="${pg.paths[lang]}">${esc(pg[lang].h1)}</a>: ${esc(pg[lang].description)}</li>`)
     .join('');
   return `<main class="reading-view" id="main-content">
-      <div class="hero-band">
-        <section class="hero-section">
-          <div class="hero-intro">
-            <p class="hero-kicker">ScriptKitty Live</p>
-            <h1 class="hero-display-title">${esc(t.heroTitle)}</h1>
-            <p class="hero-lead">${esc(t.heroLead)}</p>
-            ${renderHeroActions(lang)}
-          </div>
-        </section>
-      </div>
-      ${renderStorySections(lang)}
-      <section id="planos" class="story-band story-band-alt" aria-labelledby="planos-title">
+      ${renderHero(lang, { origin })}
+      ${renderWorksWith(lang)}
+      ${renderStorySections(lang, origin)}
+      <section id="planos" class="story-band" aria-labelledby="planos-title">
         <div class="story-inner">
           <div class="story-head">
             <h2 id="planos-title" class="story-title">${esc(p.heading)}</h2>
@@ -193,9 +151,9 @@ function homeMain(lang) {
       ${renderFinalCta(lang)}
       <section class="story-band" aria-labelledby="mais-title">
         <div class="story-inner">
-          <h2 id="mais-title" class="story-title">${lang === 'pt' ? 'Mais páginas' : 'More pages'}</h2>
-          <ul class="page-list">${pages}</ul>
-          ${discovery}
+          <div class="story-head"><h2 id="mais-title" class="story-title">${lang === 'pt' ? 'Mais páginas' : 'More pages'}</h2></div>
+          <ul class="page-list story-prose">${pages}</ul>
+          <div class="story-prose">${discovery}</div>
         </div>
       </section>
     </main>`;
@@ -268,6 +226,16 @@ write('en/index.html', buildHome('en'));
 write('en/index.md', homeMarkdown('en'));
 
 // ---------- Demais páginas ----------
+// Índice lateral com os títulos (h2) da página. Só aparece quando há pelo menos três.
+function toc(blocks, lang) {
+  const items = blocks.filter((b) => b.h2);
+  if (items.length < 3) return '';
+  return `<nav class="page-toc" aria-label="${T[lang].toc}">
+        <h2>${T[lang].toc}</h2>
+        ${items.map((b) => `<a href="#${b.id ?? slug(b.h2)}">${inline(b.h2)}</a>`).join('\n        ')}
+      </nav>`;
+}
+
 for (const page of PAGES.filter((p) => p.key !== 'home')) {
   for (const lang of ['pt', 'en']) {
     const c = page[lang];
@@ -293,6 +261,7 @@ for (const page of PAGES.filter((p) => p.key !== 'home')) {
         <h1 class="page-title">${esc(c.h1)}</h1>
         ${toHtml(blocks)}
       </article>
+      ${toc(blocks, lang)}
     </main>
 ${footer(lang)}`;
     const md = page.paths[lang] + 'index.md';

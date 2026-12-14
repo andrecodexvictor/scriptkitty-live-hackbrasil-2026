@@ -2,10 +2,10 @@ export type MascotState = 'idle' | 'scanning' | 'alert' | 'success';
 export type PatchCatPose = 'idle' | 'scanning' | 'alert' | 'verified' | 'needs_review';
 
 const PALETTE = {
-  graphite: '#0C121A',
-  graphitePlane: '#111C28',
-  graphiteFacet: '#162330',
-  iceBlue: '#79B7F3',
+  graphite: '#0b0c0b',
+  graphitePlane: '#141615',
+  graphiteFacet: '#1c1f1d',
+  iceBlue: '#9cf3a7',
   emerald: '#64CDB1',
   violet: '#A594F9',
   amber: '#EDBA6C',

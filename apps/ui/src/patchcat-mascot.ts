@@ -18,11 +18,11 @@ export type PatchCatPose =
   | 'needs_review';
 
 export const PATCHCAT_BRAND_PALETTE = {
-  graphite: '#0C121A',
-  graphitePlane: '#111C28',
-  graphiteFacet: '#162330',
-  slateBorder: '#273A4D',
-  iceBlue: '#79B7F3',
+  graphite: '#0b0c0b',
+  graphitePlane: '#141615',
+  graphiteFacet: '#1c1f1d',
+  slateBorder: '#2a2e2b',
+  mint: '#9cf3a7',
   emerald: '#64CDB1',
   violet: '#A594F9',
   amber: '#EDBA6C',
@@ -39,30 +39,30 @@ interface PoseVisualSpec {
 
 const POSE_SPECS: Record<PatchCatPose, PoseVisualSpec> = {
   idle: {
-    accent: PATCHCAT_BRAND_PALETTE.iceBlue,
+    accent: PATCHCAT_BRAND_PALETTE.mint,
     secondary: PATCHCAT_BRAND_PALETTE.violet,
     defaultLabel: 'PatchCat — Idle observant posture',
     eyesSvg: [
-      `<polygon points="18.0,26.2 27.4,27.6 26.6,31.0 18.0,30.2" fill="${PATCHCAT_BRAND_PALETTE.iceBlue}" />`,
-      `<polygon points="46.0,26.2 36.6,27.6 37.4,31.0 46.0,30.2" fill="${PATCHCAT_BRAND_PALETTE.iceBlue}" />`,
+      `<polygon points="18.0,26.2 27.4,27.6 26.6,31.0 18.0,30.2" fill="${PATCHCAT_BRAND_PALETTE.mint}" />`,
+      `<polygon points="46.0,26.2 36.6,27.6 37.4,31.0 46.0,30.2" fill="${PATCHCAT_BRAND_PALETTE.mint}" />`,
     ].join(''),
     shieldGlyphSvg: `<polygon points="32.0,46.0 35.5,49.5 32.0,53.0 28.5,49.5" fill="${PATCHCAT_BRAND_PALETTE.violet}" />`,
   },
   scanning: {
-    accent: PATCHCAT_BRAND_PALETTE.iceBlue,
+    accent: PATCHCAT_BRAND_PALETTE.mint,
     secondary: PATCHCAT_BRAND_PALETTE.violet,
     defaultLabel: 'PatchCat — Scanning active telemetry',
     eyesSvg: [
-      `<polygon points="17.8,26.8 24.8,27.1 24.8,29.6 18.0,29.4" fill="${PATCHCAT_BRAND_PALETTE.iceBlue}" />`,
+      `<polygon points="17.8,26.8 24.8,27.1 24.8,29.6 18.0,29.4" fill="${PATCHCAT_BRAND_PALETTE.mint}" />`,
       `<rect x="25.6" y="27.1" width="2.2" height="2.5" fill="${PATCHCAT_BRAND_PALETTE.violet}" />`,
-      `<polygon points="36.2,27.1 43.4,26.8 43.4,29.4 36.2,29.6" fill="${PATCHCAT_BRAND_PALETTE.iceBlue}" />`,
+      `<polygon points="36.2,27.1 43.4,26.8 43.4,29.4 36.2,29.6" fill="${PATCHCAT_BRAND_PALETTE.mint}" />`,
       `<rect x="44.2" y="26.8" width="2.2" height="2.5" fill="${PATCHCAT_BRAND_PALETTE.violet}" />`,
     ].join(''),
     shieldGlyphSvg: [
       `<path d="M 27.8 49.4 L 32.0 52.8 L 36.2 49.4" fill="none" stroke="${PATCHCAT_BRAND_PALETTE.violet}" stroke-width="2" stroke-linecap="square" />`,
-      `<path d="M 29.0 46.2 L 32.0 48.8 L 35.0 46.2" fill="none" stroke="${PATCHCAT_BRAND_PALETTE.iceBlue}" stroke-width="1.6" stroke-linecap="square" />`,
+      `<path d="M 29.0 46.2 L 32.0 48.8 L 35.0 46.2" fill="none" stroke="${PATCHCAT_BRAND_PALETTE.mint}" stroke-width="1.6" stroke-linecap="square" />`,
       `<path d="M 52.2 6.8 A 8.5 8.5 0 0 1 56.8 14.4" fill="none" stroke="${PATCHCAT_BRAND_PALETTE.violet}" stroke-width="1.8" stroke-linecap="square" />`,
-      `<path d="M 54.6 4.4 A 11.5 11.5 0 0 1 59.8 14.0" fill="none" stroke="${PATCHCAT_BRAND_PALETTE.iceBlue}" stroke-width="1.4" stroke-linecap="square" stroke-opacity="0.7" />`,
+      `<path d="M 54.6 4.4 A 11.5 11.5 0 0 1 59.8 14.0" fill="none" stroke="${PATCHCAT_BRAND_PALETTE.mint}" stroke-width="1.4" stroke-linecap="square" stroke-opacity="0.7" />`,
     ].join(''),
   },
   alert: {

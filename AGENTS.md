@@ -64,8 +64,9 @@ Every agent, contributor, and automated workflow operating in this repository MU
    - Keep internal module/adapter names (`Invokta`, `JEV`, `JEV-as-a-Judge`, `Harness²`, `Mantis`, `Company Brain`, `Factory`, `TypeSafe`) **out** of top-level landing copy, navigation, hero headlines, primary console headers, and demo video captions/narration.
    - Document internal packages and upstream attributions accurately under dedicated technical architecture, collapsible technical receipts (`<details class="tech-receipt">`), and provenance sections ([`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md), [`PROVENANCE.md`](PROVENANCE.md), [`NOTICE.md`](NOTICE.md)).
 3. **Visual Design & Anti-AI-Slop Rules:**
-   - Color system: Dark graphite (`#0C121A` background, `#111C28` surface, `#162330` elevated surface, `#273A4D` border, `#F2F6FA` primary text, `#9DB0C1` secondary text) with ice-blue (`#79B7F3`), emerald (`#64CDB1`), violet (`#A594F9`), amber (`#EDBA6C`), and coral (`#F08589`) accents, plus `[data-theme="light"]` toggle support.
-   - Typography: `IBM Plex Sans` and `IBM Plex Mono` (`font-variant-numeric: tabular-nums`). Never use `Inter`.
+   - The visual system lives in [`DESIGN.md`](DESIGN.md) (tokens, typography, shape, motion) and applies to `vercel-app` and `apps/ui`.
+   - Color system: near-black neutral surfaces with a single action color, mint (`#9cf3a7`), plus emerald, amber, coral and violet for states and data, with `[data-theme="light"]` support.
+   - Typography: `Source Serif 4` (display), `Geist` (text and interface) and `Geist Mono` (`font-variant-numeric: tabular-nums`). Never use `Inter`.
    - Zero gradient text (`background-clip: text`), zero neon glow blobs, zero fake macOS window dots, zero `border-left` > 1px card stripes, zero emojis inside UI buttons/tabs/headings, and card border-radius `<= 12px`.
    - All inline SVG child elements in TypeScript templates (`<path />`, `<rect />`, `<circle />`, `<polygon />`) must be self-closing so `apps/ui/tests/ui-controller.test.mts`'s `MockElement` parser passes.
 

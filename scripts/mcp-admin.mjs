@@ -42,7 +42,7 @@ function bearer(req) {
  * Administration is disabled unless both an independent admin token and a configured access store
  * exist. Customer keys never grant access to these routes.
  */
-export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB' }) {
+export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB', deliveries = null, DeliveryError = null }) {
   const api = express.Router();
   api.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -82,7 +82,9 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
       connections: store.listConnections().map((connection) => ({
         ...connection,
         usage: plans ? plans.usage(connection.tenantId) : null,
+        integrations: deliveries ? deliveries.integrationsView(connection.tenantId) : null,
       })),
+      deliveriesEnabled: Boolean(deliveries),
       keys: store.listKeys(),
       auditDurable: Boolean(serviceStore),
     });
@@ -141,6 +143,38 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
     }
   });
 
+  // Credenciais do Linear e do Slack de um cliente. Entram cifradas e nunca voltam por esta API.
+  const tenantOf = (id) => store.listConnections().find((connection) => connection.id === id)?.tenantId;
+  const integrations = (handler) => (req, res, next) => {
+    if (!deliveries) {
+      return res.status(503).json({ status: 'NOT_CONFIGURED', error: 'deliveries_not_configured', message: 'Configure INTEGRATIONS_SECRET, PUBLIC_BASE_URL, RESEND_API_KEY e RESEND_FROM em production.' });
+    }
+    const tenantId = tenantOf(req.params.id);
+    if (!tenantId) return res.status(404).json({ error: 'not_found', message: 'Cliente não encontrado.' });
+    try {
+      handler(tenantId, req, res);
+    } catch (error) {
+      next(error);
+    }
+  };
+  api.put('/connections/:id/integrations', integrations((tenantId, req, res) => {
+    if (plans && !plans.integrationsAllowed(tenantId)) {
+      return res.status(409).json({ error: 'plan_not_included', message: 'O plano deste cliente não inclui integrações.' });
+    }
+    res.json({ integrations: deliveries.setIntegrations(tenantId, {
+      approverEmail: req.body?.approverEmail,
+      linear: req.body?.linear ?? null,
+      slack: req.body?.slack ?? null,
+    }) });
+  }));
+  api.delete('/connections/:id/integrations', integrations((tenantId, _req, res) => {
+    deliveries.removeIntegrations(tenantId);
+    res.json({ integrations: null });
+  }));
+  api.get('/connections/:id/deliveries', integrations((tenantId, _req, res) => {
+    res.json({ deliveries: deliveries.list(tenantId) });
+  }));
+
   api.post('/keys/:id/revoke', (req, res, next) => {
     try {
       res.json({ key: store.revokeKey(req.params.id) });
@@ -150,6 +184,9 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
   });
 
   api.use((error, _req, res, _next) => {
+    if (DeliveryError && error instanceof DeliveryError) {
+      return res.status(400).json({ error: 'invalid_request', message: error.message });
+    }
     if (error instanceof McpAccessError) {
       return res.status(error.httpStatus).json({ error: error.code, message: error.message });
     }

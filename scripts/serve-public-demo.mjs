@@ -10,6 +10,7 @@ import * as securityActions from '@script-kitty/security-actions';
 import { agentCatalog } from './edge/agent-catalog.mjs';
 import { accessControl, routeLimit } from './edge/access.mjs';
 import { createMcpAdminRouter } from './mcp-admin.mjs';
+import { createApprovalRouter } from './edge/approval-page.mjs';
 
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
 
@@ -47,6 +48,27 @@ export function buildJudgeProvider(env = process.env, { production = false } = {
     allowLoopbackHttp: env.TYPESAFE_ALLOW_LOOPBACK_HTTP === 'true',
   });
   return resolveDefaultJevProvider({ apiKey, baseURL });
+}
+
+// Deliveries to a customer's Linear or Slack exist only in production and only when every piece
+// is configured: a secret to encrypt customer credentials, the public address used in approval
+// links and a sender for the approval email. A half configuration refuses to start.
+export function buildDeliveryService(env, service, { fetchImpl } = {}) {
+  const secret = env.INTEGRATIONS_SECRET?.trim();
+  if (!service.production || !secret) return undefined;
+  if (secret.length < 32) throw new Error('INTEGRATIONS_SECRET precisa ter pelo menos 32 caracteres');
+  const missing = ['PUBLIC_BASE_URL', 'RESEND_API_KEY', 'RESEND_FROM'].filter((name) => !env[name]?.trim());
+  if (missing.length > 0) throw new Error(`INTEGRATIONS_SECRET exige ${missing.join(', ')}`);
+  const publicBaseUrl = parseOptionalHttpsUrl(env.PUBLIC_BASE_URL, 'PUBLIC_BASE_URL', {
+    allowLoopbackHttp: env.PUBLIC_BASE_URL_ALLOW_LOOPBACK_HTTP === 'true',
+  });
+  return new securityActions.DeliveryService({
+    dbPath: path.join(service.dataDir, 'deliveries.sqlite'),
+    secret,
+    publicBaseUrl,
+    email: { apiKey: env.RESEND_API_KEY.trim(), from: env.RESEND_FROM.trim() },
+    fetchImpl,
+  });
 }
 
 function parseOptionalHttpsUrl(raw, label, { allowLoopbackHttp = false } = {}) {
@@ -362,7 +384,7 @@ function site(directory) {
   });
 }
 
-export async function startPublicDemo(env = process.env) {
+export async function startPublicDemo(env = process.env, { deliveryFetch } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -400,7 +422,7 @@ export async function startPublicDemo(env = process.env) {
   app.use(accessControl(env, {
     machinePaths: ['/mcp', config.agentUrl, '/.well-known/oauth-protected-resource',
       '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'],
-    machinePathPrefixes: ['/api/admin'],
+    machinePathPrefixes: ['/api/admin', '/aprovar'],
   }));
 
   // RFC 9728 & RFC 8414 OAuth discovery for Remote MCP (Frente 7)
@@ -443,7 +465,36 @@ export async function startPublicDemo(env = process.env) {
     ? new securityActions.PlanLedger({ unmeteredTenants: ['payments-lab'], usageStore: serviceStore ?? undefined })
     : undefined);
   if (accessStore && plans) accessStore.applyPlanAssignments(plans);
+  const deliveries = buildDeliveryService(env, service, { fetchImpl: deliveryFetch });
+  const recordAudit = (entry) => {
+    try {
+      serviceStore?.appendAudit(entry);
+    } catch (error) {
+      console.error('audit_write_failed', error?.message ?? error);
+    }
+  };
+  if (deliveries) {
+    app.use('/aprovar', createApprovalRouter({
+      deliveries,
+      requestLimit: routeLimit(),
+      // The human decision is part of the trail: who asked is in the proposal, this is who decided.
+      onDecision: ({ tenantId, delivery, decision, durationMs }) => recordAudit({
+        timestamp: new Date().toISOString(),
+        correlationId: delivery.deliveryId,
+        capabilityId: decision === 'approve' ? 'delivery.approved' : 'delivery.rejected',
+        principalId: 'approver-email-link',
+        tenantId,
+        source: 'approval-link',
+        status: delivery.status === 'FAILED' ? 'ERROR' : 'SUCCESS',
+        ...(delivery.status === 'FAILED' ? { errorCode: 'EXECUTION_FAILED' } : {}),
+        durationMs,
+        costUnits: 0,
+      }),
+    }));
+  }
   app.use('/api/admin', createMcpAdminRouter({
+    deliveries,
+    DeliveryError: securityActions.DeliveryError,
     store: accessStore,
     adminToken,
     plans,
@@ -458,6 +509,7 @@ export async function startPublicDemo(env = process.env) {
     : undefined;
   const runtime = createSecurityActionRuntime({
     customerGraphs,
+    deliveries,
     publicDemo: true,
     jevProvider: buildJudgeProvider(env, service),
     // The anonymous LAB demo keeps analyses in memory: visitors must not fill the disk.
@@ -466,11 +518,7 @@ export async function startPublicDemo(env = process.env) {
     onAuditEvent: serviceStore
       ? (entry) => {
           if (entry.principalId === 'public-demo') return;
-          try {
-            serviceStore.appendAudit(entry);
-          } catch (error) {
-            console.error('audit_write_failed', error?.message ?? error);
-          }
+          recordAudit(entry);
         }
       : undefined,
   });
@@ -487,6 +535,7 @@ export async function startPublicDemo(env = process.env) {
     await Promise.all([mcp?.close(), agents?.close()]);
     runtime.close();
     customerGraphs?.close();
+    deliveries?.close();
     serviceStore?.close();
   };
   try {

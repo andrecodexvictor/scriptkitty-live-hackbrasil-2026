@@ -13,6 +13,7 @@ export * from './mcp-client.js';
 export * from './mcp-access.js';
 export * from './service-store.js';
 export * from './customer-graphs.js';
+export * from './deliveries.js';
 
 export * from './hosted.js';
 export * from './ingress.js';

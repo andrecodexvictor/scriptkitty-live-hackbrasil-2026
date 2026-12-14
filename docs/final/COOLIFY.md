@@ -104,6 +104,17 @@ Regras importantes:
 - **Falha segura:** provedor fora do ar ou resposta inválida resulta em `PENDING_REVIEW`. A avaliação é consultiva, nunca define P0 sozinha e nunca libera merge ou deploy.
 - **Custo:** cada avaliação consome 15 unidades do plano do cliente e uma chamada na sua conta do provedor.
 
+### Entregas no Linear e no Slack com aprovação (opcional, só em `production`)
+
+| Variável | Valor | Observação |
+| --- | --- | --- |
+| `INTEGRATIONS_SECRET` | Segredo no Coolify, 32+ caracteres | Cifra as credenciais dos clientes. Trocar o valor invalida as credenciais guardadas |
+| `PUBLIC_BASE_URL` | `https://` do servidor | Usado nos links de aprovação |
+| `RESEND_API_KEY` | Segredo no Coolify | Envia o e-mail de aprovação |
+| `RESEND_FROM` | Remetente verificado | Exemplo: `ScriptKitty <aprovacao@seudominio.com>` |
+
+Nada é enviado ao Linear ou ao Slack de um cliente sem que a pessoa aprovadora dele decida pela página do e-mail. Fluxo, regras e limites em [`docs/ENTREGAS_COM_APROVACAO.md`](../ENTREGAS_COM_APROVACAO.md).
+
 ## 4. Verificação local
 
 Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instaladas.

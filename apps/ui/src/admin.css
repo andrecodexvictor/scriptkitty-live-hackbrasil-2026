@@ -900,6 +900,11 @@ body:has(.admin-modal-backdrop) .admin-message-region {
   }
 }
 
+/* Identificadores não quebram no meio: a tabela rola na horizontal em telas estreitas. */
+.admin-table--integrations .mono {
+  white-space: nowrap;
+}
+
 .admin-scopes {
   border: 0;
   margin: 0;

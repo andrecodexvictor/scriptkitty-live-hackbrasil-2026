@@ -141,6 +141,13 @@ export class AccountService {
     return true;
   }
 
+  /** The customer an email belongs to, if any. */
+  tenantOf(rawEmail: unknown): string | null {
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+    const row = this.db.prepare('SELECT tenant_id FROM members WHERE email = ?').get(email) as { tenant_id: string } | undefined;
+    return row?.tenant_id ?? null;
+  }
+
   listMembers(tenantId: string): string[] {
     return (this.db.prepare('SELECT email FROM members WHERE tenant_id = ? ORDER BY created_at').all(tenantId) as Array<{ email: string }>)
       .map((row) => row.email);

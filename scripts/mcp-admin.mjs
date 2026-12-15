@@ -42,7 +42,7 @@ function bearer(req) {
  * Administration is disabled unless both an independent admin token and a configured access store
  * exist. Customer keys never grant access to these routes.
  */
-export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB', deliveries = null, DeliveryError = null, accounts = null, AccountError = null }) {
+export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB', deliveries = null, DeliveryError = null, accounts = null, AccountError = null, billing = null }) {
   const api = express.Router();
   api.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -84,9 +84,11 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
         usage: plans ? plans.usage(connection.tenantId) : null,
         integrations: deliveries ? deliveries.integrationsView(connection.tenantId) : null,
         members: accounts ? accounts.listMembers(connection.tenantId) : [],
+        billing: billing ? billing.view(connection.tenantId) : null,
       })),
       deliveriesEnabled: Boolean(deliveries),
       customerAreaEnabled: Boolean(accounts),
+      billingEnabled: Boolean(billing),
       keys: store.listKeys(),
       auditDurable: Boolean(serviceStore),
     });

@@ -55,7 +55,7 @@ O que ainda não existe ou depende de terceiros:
 
 - provedor de login real para o MCP remoto;
 - serviço autorizado de envio para Linear, Slack e e-mail fora do LAB;
-- checkout dos planos (Stripe e Asaas);
+- checkout dos planos validado com um provedor real (há um piloto pelo Asaas, testado só com simulação: [`docs/COBRANCA_ASAAS.md`](docs/COBRANCA_ASAAS.md));
 - persistência dos contadores de uso, que hoje reiniciam com o processo;
 - contêiner real do Kali.
 

@@ -13,6 +13,8 @@ export interface McpConnection {
   keyCount: number;
   /** Null when deliveries are off on this server or nothing is registered for this customer. */
   integrations?: McpIntegrations | null;
+  /** Subscription billed through Asaas, when the customer signed up on the site. */
+  billing?: { status: 'TRIAL' | 'ACTIVE' | 'OVERDUE' | 'SUSPENDED' | 'CANCELLED'; cycle: 'MONTHLY' | 'YEARLY'; nextDueDate: string | null; environment: 'sandbox' | 'production' } | null;
   /** E-mails that may sign in to this customer's area. */
   members?: string[];
 }

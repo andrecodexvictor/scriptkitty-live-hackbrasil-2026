@@ -15,6 +15,7 @@ export * from './service-store.js';
 export * from './customer-graphs.js';
 export * from './deliveries.js';
 export * from './accounts.js';
+export * from './billing.js';
 
 export * from './hosted.js';
 export * from './ingress.js';

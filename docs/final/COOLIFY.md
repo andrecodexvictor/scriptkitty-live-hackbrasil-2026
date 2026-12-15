@@ -123,6 +123,16 @@ Nada é enviado ao Linear ou ao Slack de um cliente sem que a pessoa aprovadora 
 
 Em `/conta`, cada cliente vê o consumo do mês, cria e revoga chaves e cadastra o próprio Linear e Slack. A entrada é por link enviado ao e-mail cadastrado no painel admin. Detalhes em [`docs/AREA_DO_CLIENTE.md`](../AREA_DO_CLIENTE.md).
 
+### Assinatura pelo site, cobrada pelo Asaas (opcional, só em `production`)
+
+| Variável | Valor | Observação |
+| --- | --- | --- |
+| `ASAAS_API_KEY` | Segredo no Coolify | Liga `/assinar` e o webhook. Exige a área do cliente |
+| `ASAAS_WEBHOOK_TOKEN` | Segredo no Coolify, 32+ caracteres | O mesmo valor cadastrado no webhook do Asaas |
+| `ASAAS_ENV` | `sandbox` ou `production` | Padrão `sandbox`. Só `production` cobra de verdade |
+
+Em piloto: testado só com um Asaas simulado. Fluxo, proteções e o que conferir antes de cobrar de verdade em [`docs/COBRANCA_ASAAS.md`](../COBRANCA_ASAAS.md).
+
 ## 4. Verificação local
 
 Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instaladas.

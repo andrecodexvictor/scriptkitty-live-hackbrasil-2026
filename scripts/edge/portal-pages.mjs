@@ -24,6 +24,7 @@ const FLASH = {
   'chave-revogada': 'Chave revogada.',
   'destinos-salvos': 'Destinos salvos. As entregas passam a pedir aprovação por e-mail.',
   'destinos-removidos': 'Destinos removidos.',
+  'assinatura-cancelada': 'Assinatura cancelada. Nenhuma nova fatura será gerada.',
 };
 
 function cookieValue(req, name) {
@@ -41,6 +42,11 @@ function sameText(left, right) {
   return timingSafeEqual(a, b);
 }
 
+const BILLING_STATUS = {
+  TRIAL: 'Em período de teste', ACTIVE: 'Em dia', OVERDUE: 'Fatura em atraso',
+  SUSPENDED: 'Suspensa por falta de pagamento', CANCELLED: 'Cancelada',
+};
+const day = (iso) => iso ? escapeHtml(String(iso).slice(0, 10).split('-').reverse().join('/')) : '—';
 const date = (iso) => iso ? escapeHtml(String(iso).slice(0, 16).replace('T', ' ')) + ' UTC' : '—';
 const number = (value) => Number(value).toLocaleString('pt-BR');
 
@@ -60,7 +66,7 @@ function loginPage(message = '') {
  * (atividade) e `deliveries` (Linear e Slack) são opcionais: sem eles a seção não aparece.
  */
 export function createPortalRouter({
-  accounts, store, plans, planCatalog, serviceStore = null, deliveries = null,
+  accounts, store, plans, planCatalog, serviceStore = null, deliveries = null, billing = null,
   requestLimit, loginLimit, secureCookies = true, onEvent = () => {},
 }) {
   const router = express.Router();
@@ -89,7 +95,7 @@ export function createPortalRouter({
     try {
       await handler(req, res, { ...current, connection });
     } catch (error) {
-      const known = ['McpAccessError', 'DeliveryError', 'AccountError'].includes(error?.name);
+      const known = ['McpAccessError', 'DeliveryError', 'AccountError', 'BillingError'].includes(error?.name);
       if (!known) console.error('portal_failed', error?.message ?? error);
       res.status(known ? 400 : 500).type('html')
         .send(dashboard({ ...current, connection }, { error: known ? error.message : 'Não foi possível concluir a operação.' }));
@@ -193,6 +199,30 @@ export function createPortalRouter({
         );
       }
     }
+    const subscription = billing?.view(ctx.tenantId) ?? null;
+    if (subscription) {
+      const money = 'R$ ' + Number(subscription.valueBrl).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      sections.push(
+        '<section><h2>Assinatura</h2>',
+        subscription.environment === 'sandbox' ? '<p class="muted">Ambiente de testes: nenhuma cobrança real é feita.</p>' : '',
+        '<dl>',
+        `<dt>Situação</dt><dd>${escapeHtml(BILLING_STATUS[subscription.status] ?? subscription.status)}</dd>`,
+        `<dt>Plano</dt><dd>${escapeHtml(plan.name)}, ${money} por ${subscription.cycle === 'YEARLY' ? 'ano' : 'mês'}</dd>`,
+        subscription.status === 'TRIAL' ? `<dt>Teste até</dt><dd>${day(subscription.trialEndsAt)}</dd>` : '',
+        subscription.status === 'CANCELLED' ? '' : `<dt>Próximo vencimento</dt><dd>${day(subscription.nextDueDate)}</dd>`,
+        subscription.overdueSince && subscription.status !== 'CANCELLED' ? `<dt>Em atraso desde</dt><dd>${day(subscription.overdueSince)}</dd>` : '',
+        '</dl>',
+        subscription.status === 'OVERDUE' ? '<p class="status error note">Sem pagamento até 7 dias depois do vencimento, o acesso é suspenso. Ele volta quando a fatura é paga.</p>' : '',
+        subscription.invoiceUrl && subscription.status !== 'CANCELLED'
+          ? `<p class="note"><a href="${escapeHtml(subscription.invoiceUrl)}" rel="noopener noreferrer">Abrir a fatura no Asaas</a> <span class="muted">(Pix, boleto ou cartão)</span></p>` : '',
+        subscription.status === 'CANCELLED' ? '' : '<h3>Cancelar assinatura</h3>'
+          + '<p class="muted">O acesso termina na hora, as faturas em aberto são removidas e nenhuma nova é gerada. Valores já pagos não são devolvidos automaticamente.</p>'
+          + `<form method="post" action="/conta/assinatura/cancelar" class="stack">${hidden}`
+          + '<label class="check"><input type="checkbox" name="confirmar" value="sim" required><span>Quero cancelar a assinatura e encerrar o acesso agora.</span></label>'
+          + '<button>Cancelar assinatura</button></form>',
+        '</section>',
+      );
+    }
     sections.push(`<section><h2>Pessoas com acesso</h2><p class="muted">${accounts.listMembers(ctx.tenantId).map(escapeHtml).join(' · ')}</p>`
       + '<p class="muted">Para incluir ou remover alguém, fale com o suporte.</p></section>');
     return page(`${connection.name} · Área do cliente`, sections.join(''), { wide: true });
@@ -258,6 +288,17 @@ export function createPortalRouter({
     onEvent({ tenantId: ctx.tenantId, action: 'portal.key.revoked' });
     res.redirect(303, '/conta?ok=chave-revogada');
   }));
+
+  if (billing) {
+    router.post('/assinatura/cancelar', signedIn(async (req, res, ctx) => {
+      if (req.body.confirmar !== 'sim') {
+        return res.status(400).type('html').send(dashboard(ctx, { error: 'Marque a confirmação para cancelar.' }));
+      }
+      await billing.cancel(ctx.tenantId);
+      onEvent({ tenantId: ctx.tenantId, action: 'billing.subscription.cancelled' });
+      res.redirect(303, '/conta?ok=assinatura-cancelada');
+    }));
+  }
 
   if (deliveries) {
     router.post('/destinos', signedIn((req, res, ctx) => {

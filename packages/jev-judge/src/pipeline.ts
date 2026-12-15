@@ -925,7 +925,11 @@ export async function evaluateWithJevJudge(
       timeoutMs: rawInput.timeoutMs,
     });
     effectiveProviderStatus = inference.providerStatus;
-  } catch {
+  } catch (error) {
+    // The reason is kept in the server log only: provider error text is already redacted and
+    // truncated by the client, and it never goes into the adjudication returned to the caller.
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error';
+    console.error('jev_provider_failed', reason.replace(/\s+/g, ' ').slice(0, 300));
     if (config.fallbackOnProviderError === 'MOCK') {
       const fallbackProvider = new MockTypeSafeJevProvider({ asFallback: true });
       inference = await fallbackProvider.evaluate({ state: sanitizedState });

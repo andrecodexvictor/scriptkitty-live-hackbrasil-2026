@@ -265,3 +265,120 @@ test('the external advisory judge runs only in production, only with the judge p
   assert.notEqual(labJudged.structuredContent.adjudication.decisionSource, 'LIVE');
   assert.equal(received.length, 2);
 });
+
+test('a delivery to the customer\'s Linear and Slack happens only after the approver decides on the emailed page', async (t) => {
+  const LINEAR_KEY = 'lin_api_test_key_used_only_in_tests_000000';
+  const SLACK_TOKEN = 'xoxb-test-token-used-only-in-tests-000000';
+  const calls = [];
+  const deliveryFetch = async (url, init) => {
+    const host = new URL(url).hostname;
+    const body = JSON.parse(init.body);
+    calls.push({ host, body, authorization: init.headers.Authorization });
+    const json = (payload) => new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (host === 'api.resend.com') return json({ id: 'email_1' });
+    if (host === 'slack.com') return json({ ok: true });
+    return json(body.query.includes('issueCreate')
+      ? { data: { issueCreate: { success: true, issue: { id: 'i1', identifier: 'SEC-7', url: 'https://linear.app/acme/issue/SEC-7' } } } }
+      : { data: { issues: { nodes: [] } } });
+  };
+  const external = () => calls.filter((call) => call.host !== 'api.resend.com');
+  const deliveryEnv = {
+    INTEGRATIONS_SECRET: 'integrations-test-secret-with-at-least-32-characters',
+    PUBLIC_BASE_URL: 'https://kitty.example.com',
+    RESEND_API_KEY: 're_test_key_used_only_in_tests',
+    RESEND_FROM: 'ScriptKitty <aprovacao@example.com>',
+  };
+
+  const { env } = environment(t);
+  await assert.rejects(startPublicDemo({ ...env, INTEGRATIONS_SECRET: deliveryEnv.INTEGRATIONS_SECRET }), /PUBLIC_BASE_URL, RESEND_API_KEY, RESEND_FROM/);
+  await assert.rejects(startPublicDemo({ ...env, ...deliveryEnv, INTEGRATIONS_SECRET: 'short' }), /INTEGRATIONS_SECRET/);
+  await assert.rejects(startPublicDemo({ ...env, ...deliveryEnv, PUBLIC_BASE_URL: 'http://kitty.example.com' }), /https/);
+
+  const demo = await startPublicDemo({ ...env, ...deliveryEnv }, { deliveryFetch });
+  t.after(demo.close);
+  const api = client(demo.port);
+  const connection = (await (await api.admin('/connections', {
+    method: 'POST', body: { name: 'Acme', tenantId: 'acme', planId: 'team' },
+  })).json()).connection;
+
+  const rejected = await api.admin(`/connections/${connection.id}/integrations`, {
+    method: 'PUT', body: { approverEmail: 'not-an-email', slack: { botToken: SLACK_TOKEN, channelId: 'C0123ABCDEF' } },
+  });
+  assert.equal(rejected.status, 400);
+  const saved = await api.admin(`/connections/${connection.id}/integrations`, {
+    method: 'PUT',
+    body: {
+      approverEmail: 'seguranca@acme.example',
+      linear: { apiKey: LINEAR_KEY, teamId: '11111111-2222-4333-8444-555555555555' },
+      slack: { botToken: SLACK_TOKEN, channelId: 'C0123ABCDEF' },
+    },
+  });
+  assert.equal(saved.status, 200);
+  const overview = await (await api.admin('/overview')).text();
+  assert.match(overview, /"deliveriesEnabled":true/);
+  assert.match(overview, /seguranca@acme\.example/);
+  assert.doesNotMatch(overview + await saved.text(), /lin_api|xoxb/);
+
+  const token = (await (await api.admin(`/connections/${connection.id}/keys`, {
+    method: 'POST', body: { name: 'Agente', durationMinutes: 60, scopes: ['security:analyze', 'security:read', 'security:remediate'] },
+  })).json()).token;
+  const call = async (name, args) =>
+    (await (await api.rpc('/mcp', 'tools/call', { name, arguments: args }, { Authorization: `Bearer ${token}` })).json()).result;
+  const analyzed = (await call('security.chainbreak.analyze', { fixtureId: 'payments-lab/unsafe-rollout' })).structuredContent;
+  const proposed = await call('security.deliveries.propose', { analysisId: analyzed.analysisId, pathId: analyzed.analysis.paths[0].pathId });
+  assert.notEqual(proposed.isError, true, JSON.stringify(proposed).slice(0, 300));
+  assert.equal(proposed.structuredContent.delivery.status, 'PENDING_HUMAN_APPROVAL');
+
+  const email = calls.find((call) => call.host === 'api.resend.com');
+  assert.deepEqual(email.body.to, ['seguranca@acme.example']);
+  const link = /https:\/\/kitty\.example\.com(\/aprovar\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{43})/.exec(email.body.text)[1];
+  // The AI client never sees the link, and nothing has left for Linear or Slack.
+  assert.equal(JSON.stringify(proposed).includes(link.split('/').at(-1)), false);
+  assert.equal(external().length, 0);
+
+  const wrong = await fetch(api.origin + link.slice(0, -43) + 'A'.repeat(43));
+  assert.equal(wrong.status, 404);
+  const page = await fetch(api.origin + link);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  const html = await page.text();
+  assert.match(html, /Aprovar e enviar/);
+  assert.match(html, /C0123ABCDEF/);
+  assert.doesNotMatch(html, /lin_api|xoxb|<script/);
+  // Opening the page decides nothing.
+  assert.equal(external().length, 0);
+
+  const form = (decision, headers = {}) => fetch(api.origin + link, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
+    body: `decision=${decision}`,
+  });
+  assert.equal((await form('approve', { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await form('maybe')).status, 400);
+  assert.equal(external().length, 0);
+
+  assert.equal((await form('approve')).status, 303);
+  assert.equal(external().filter((call) => call.host === 'api.linear.app').every((call) => call.authorization === LINEAR_KEY), true);
+  assert.equal(external().filter((call) => call.host === 'slack.com').length, 1);
+  const sentCount = external().length;
+  assert.equal((await form('approve')).status, 303);
+  assert.equal(external().length, sentCount);
+  assert.match(await (await fetch(api.origin + link)).text(), /Aprovado e entregue/);
+
+  const listed = (await call('security.deliveries.list', {})).structuredContent;
+  assert.equal(listed.deliveries[0].status, 'SENT');
+  assert.equal(listed.deliveries[0].results.linear.reference, 'SEC-7');
+  const audit = (await (await api.admin('/audit?tenantId=acme')).json()).entries;
+  assert.equal(audit.filter((entry) => entry.capabilityId === 'delivery.approved' && entry.principalId === 'approver-email-link').length, 1);
+  assert.equal(audit.some((entry) => entry.capabilityId === 'security.deliveries.propose'), true);
+
+  // The LAB demo has no delivery tools and no approval page, even with the variables present.
+  const lab = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe', ...deliveryEnv }, { deliveryFetch });
+  t.after(lab.close);
+  const labApi = client(lab.port);
+  const tools = (await (await labApi.rpc('/mcp', 'tools/list', {})).json()).result.tools;
+  assert.equal(tools.some((tool) => tool.name.includes('deliveries')), false);
+  assert.notEqual((await fetch(labApi.origin + link)).status, 200);
+});

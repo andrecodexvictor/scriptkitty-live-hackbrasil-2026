@@ -40,6 +40,7 @@ import {
   isCustomerFixtureId,
   type CustomerGraphStore,
 } from './customer-graphs.js';
+import { DeliveryError, type DeliveryService } from './deliveries.js';
 import {
   analyzeFixture,
   analyzePolicyGraph,
@@ -150,6 +151,11 @@ export interface CreateSecurityActionEngineOptions {
    * registered; without it the engine only analyzes the allowlisted LAB fixtures.
    */
   customerGraphs?: CustomerGraphStore;
+  /**
+   * External deliveries (Linear, Slack) that wait for a person at the customer to approve them.
+   * When set, `security.deliveries.propose` and `security.deliveries.list` are registered.
+   */
+  deliveries?: DeliveryService;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -415,6 +421,39 @@ const TasksSyncOutputSchema = z.object({
   mergeAllowed: z.literal(false),
   deployAllowed: z.literal(false),
 });
+
+const DeliveryTargetSchema = z.enum(['linear', 'slack']);
+const DeliveriesProposeInputSchema = z
+  .object({
+    analysisId: z.string().trim().min(1, 'analysisId is required'),
+    pathId: z.string().trim().min(1, 'pathId is required'),
+    targets: z.array(DeliveryTargetSchema).min(1).max(2).optional(),
+  })
+  .strict();
+const DeliveryViewSchema = z.object({
+  deliveryId: z.string(),
+  status: z.enum(['PENDING_HUMAN_APPROVAL', 'SENDING', 'REJECTED', 'EXPIRED', 'SENT', 'FAILED']),
+  targets: z.array(DeliveryTargetSchema),
+  severity: z.string(),
+  title: z.string(),
+  analysisId: z.string(),
+  pathId: z.string(),
+  requestedBy: z.string(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  decidedAt: z.string().nullable(),
+  results: z.record(z.object({ state: z.string(), reference: z.string().optional(), url: z.string().optional(), error: z.string().optional() })),
+});
+const DeliveryLocksSchema = {
+  requiresHumanApproval: z.literal(true),
+  approvalChannel: z.literal('EMAIL_TO_REGISTERED_APPROVER'),
+  closesIssues: z.literal(false),
+  autoApplyAllowed: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+};
+const DeliveriesProposeOutputSchema = z.object({ delivery: DeliveryViewSchema, alreadyPending: z.boolean(), ...DeliveryLocksSchema });
+const DeliveriesListOutputSchema = z.object({ deliveries: z.array(DeliveryViewSchema), ...DeliveryLocksSchema });
 
 const TasksListOutputSchema = z.object({
   tasks: z.array(TaskRecordSchema.extend({ linearState: z.string().nullable() })),
@@ -1942,14 +1981,112 @@ export function createSecurityActionRuntime(
     },
   });
 
+  const deliveries = options.deliveries;
+  const deliveryLocks = {
+    requiresHumanApproval: true as const,
+    approvalChannel: 'EMAIL_TO_REGISTERED_APPROVER' as const,
+    closesIssues: false as const,
+    autoApplyAllowed: false as const,
+    mergeAllowed: false as const,
+    deployAllowed: false as const,
+  };
+  const deliveryError = (err: unknown, ctx: CapabilityRunContext): ActionEngineError => {
+    if (err instanceof DeliveryError) {
+      const code = err.code === 'INVALID_INPUT' ? 'INPUT_INVALID'
+        : err.code === 'NOT_FOUND' ? 'NOT_FOUND'
+        : err.code === 'EMAIL_FAILED' ? 'EXECUTION_FAILED' : 'FORBIDDEN';
+      return new ActionEngineError(code, err.message, { publicMessage: err.message, correlationId: ctx.correlationId });
+    }
+    return mapDomainError(err, ctx);
+  };
+
+  const deliveriesProposeCapability = defineCapability({
+    id: 'security.deliveries.propose',
+    title: 'Propose An External Delivery',
+    description:
+      'Asks a person at the customer to approve creating a Linear issue and/or a Slack alert for one finding. Nothing is sent by this call: the registered approver receives an email and decides. The caller never receives the approval link.',
+    inputSchema: DeliveriesProposeInputSchema,
+    outputSchema: DeliveriesProposeOutputSchema,
+    access: {
+      requiredScopes: ['security:remediate'],
+      costUnits: 5,
+      timeoutMs: 30_000,
+    },
+    annotations: {
+      readOnly: false,
+      destructive: false,
+      idempotent: true,
+      openWorld: true,
+    },
+    async run(input, ctx) {
+      try {
+        if (!deliveries) {
+          throw new ActionEngineError('FORBIDDEN', 'Deliveries are not enabled', { correlationId: ctx.correlationId });
+        }
+        if (options.plans && !options.plans.integrationsAllowed(ctx.tenantId)) {
+          throw new ActionEngineError('FORBIDDEN', 'Plan without integrations', {
+            publicMessage: 'This plan does not include Linear or Slack deliveries',
+            correlationId: ctx.correlationId,
+          });
+        }
+        const analysis = SecurityAnalysisSchema.parse(store.getAnalysisOrThrow(ctx.tenantId, input.analysisId));
+        const path = analysis.paths.find((candidate) => candidate.pathId === input.pathId);
+        if (!path) {
+          throw new ActionEngineError('NOT_FOUND', 'Path not found in this analysis', { correlationId: ctx.correlationId });
+        }
+        const proposed = await deliveries.propose({
+          tenantId: ctx.tenantId,
+          principalId: ctx.principal.principalId,
+          analysisId: analysis.analysisId,
+          pathId: path.pathId,
+          ticket: ticketFromPath(ctx.tenantId, path, analysis),
+          targets: input.targets,
+        });
+        return { ...proposed, ...deliveryLocks };
+      } catch (err) {
+        throw deliveryError(err, ctx);
+      }
+    },
+  });
+
+  const deliveriesListCapability = defineCapability({
+    id: 'security.deliveries.list',
+    title: 'List External Deliveries',
+    description:
+      'Lists the deliveries proposed for this customer and whether a person approved, refused or let each one expire. No external requests.',
+    inputSchema: StatusInputSchema,
+    outputSchema: DeliveriesListOutputSchema,
+    access: {
+      requiredScopes: ['security:read'],
+      costUnits: 1,
+      timeoutMs: 15_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(_input, ctx) {
+      if (!deliveries) {
+        throw new ActionEngineError('FORBIDDEN', 'Deliveries are not enabled', { correlationId: ctx.correlationId });
+      }
+      return { deliveries: deliveries.list(ctx.tenantId), ...deliveryLocks };
+    },
+  });
+  const customerTools = [
+    ...(customerGraphs ? [analyzeGraphCapability] : []),
+    ...(deliveries ? [deliveriesProposeCapability, deliveriesListCapability] : []),
+  ];
+
   // Register only the capabilities used by the selected transport.
   const policyTools = [analyzeCapability, getCapability, evidenceGetCapability, remediationSpecCapability];
   const labTools = [analyzeCapability, getCapability, judgeEvaluateCapability, remediationSpecCapability,
     statusCapability, auditStartCapability, auditGetCapability, evidenceGetCapability];
   const catalog = options.defenseMemory
     ? [...policyTools, ...incidentTools(options.defenseMemory), ...repository]
-    : options.publicDemo ? [...labTools, ...(customerGraphs ? [analyzeGraphCapability] : [])] : [
-        ...labTools, ...(customerGraphs ? [analyzeGraphCapability] : []), gatePlanCapability, gateVerifyCapability, tasksSyncCapability, tasksListCapability,
+    : options.publicDemo ? [...labTools, ...customerTools] : [
+        ...labTools, ...customerTools, gatePlanCapability, gateVerifyCapability, tasksSyncCapability, tasksListCapability,
         ...kaliLabCapabilities,
       ];
 

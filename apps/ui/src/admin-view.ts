@@ -172,10 +172,38 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:read" checked /><span>Ler análises e evidências</span></label>
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:analyze" checked /><span>Rodar análises</span></label>
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:judge" /><span>Pedir avaliação consultiva (envia um resumo sem segredos ao provedor de IA, se configurado)</span></label>
-                <label class="admin-check"><input type="checkbox" name="scopes" value="security:remediate" /><span>Gerar proposta de correção</span></label>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:remediate" /><span>Gerar proposta de correção e pedir entregas no Linear e no Slack (cada entrega espera a aprovação do cliente)</span></label>
                 <small>Marque só o que este cliente de IA precisa.</small>
               </fieldset>
               <button class="admin-button admin-button--primary admin-button--full" id="admin-create-key" type="submit">Gerar chave temporária</button>
+            </form>
+          </section>
+        </div>
+
+        <div class="admin-work-grid admin-work-grid--keys" id="admin-deliveries" hidden>
+          <section class="admin-panel" aria-labelledby="deliveries-title">
+            <div class="admin-panel-heading">
+              <div><p class="admin-section-index">03</p><h2 id="deliveries-title">Entregas com aprovação</h2></div>
+              <span class="admin-panel-caption">nada é enviado sem a pessoa aprovadora decidir pelo link do e-mail</span>
+            </div>
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-table--integrations">
+                <thead><tr><th>Cliente</th><th>Aprovador</th><th>Linear</th><th>Slack</th><th><span class="sr-only">Ações</span></th></tr></thead>
+                <tbody id="admin-integrations-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="admin-panel admin-panel--form" aria-labelledby="new-integration-title">
+            <div class="admin-panel-heading"><div><p class="admin-section-index">DESTINOS</p><h2 id="new-integration-title">Configurar entregas</h2></div></div>
+            <form id="admin-integrations-form" class="admin-form" autocomplete="off">
+              <label class="admin-field"><span>Conexão</span><select name="connectionId" id="admin-integrations-connection" required></select></label>
+              <label class="admin-field"><span>E-mail de quem aprova</span><input name="approverEmail" type="email" required maxlength="254" placeholder="Ex.: seguranca@acme.com" /><small>Uma pessoa do cliente. Ela recebe o link de aprovação de cada entrega.</small></label>
+              <label class="admin-field"><span>Chave de API do Linear</span><input name="linearApiKey" type="password" maxlength="300" autocomplete="off" spellcheck="false" /></label>
+              <label class="admin-field"><span>ID do time no Linear</span><input name="linearTeamId" class="mono" maxlength="36" autocapitalize="off" spellcheck="false" placeholder="UUID do time" /></label>
+              <label class="admin-field"><span>Token de bot do Slack</span><input name="slackBotToken" type="password" maxlength="300" autocomplete="off" spellcheck="false" /></label>
+              <label class="admin-field"><span>ID do canal no Slack</span><input name="slackChannelId" class="mono" maxlength="21" autocapitalize="off" spellcheck="false" placeholder="Ex.: C0123ABCDEF" /><small>Preencha o Linear, o Slack ou os dois. Salvar substitui o que estava cadastrado; as credenciais ficam cifradas e não são exibidas de novo.</small></label>
+              <button class="admin-button admin-button--secondary admin-button--full" id="admin-save-integrations" type="submit">Salvar destinos</button>
             </form>
           </section>
         </div>
@@ -194,6 +222,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
   const loginForm = get<HTMLFormElement>('#admin-login-form');
   const connectionForm = get<HTMLFormElement>('#admin-connection-form');
   const keyForm = get<HTMLFormElement>('#admin-key-form');
+  const integrationsForm = get<HTMLFormElement>('#admin-integrations-form');
 
   function setBusy(next: boolean): void {
     busy = next;
@@ -306,6 +335,37 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
       select.disabled = active.length === 0;
       const createButton = get<HTMLButtonElement>('#admin-create-key');
       if (createButton) createButton.disabled = active.length === 0 || busy;
+    }
+
+    const deliveriesSection = get('#admin-deliveries');
+    if (deliveriesSection) deliveriesSection.hidden = overview.deliveriesEnabled !== true;
+    const integrationsBody = get('#admin-integrations-body');
+    if (integrationsBody && overview.deliveriesEnabled === true) {
+      const configured = overview.connections.filter((item) => item.integrations);
+      integrationsBody.innerHTML = configured.length === 0
+        ? '<tr><td colspan="5" class="admin-empty">Nenhum cliente com destinos cadastrados. Use o formulário ao lado.</td></tr>'
+        : configured.map((connection) => {
+          const integrations = connection.integrations!;
+          return `
+          <tr>
+            <td><strong>${escapeHtml(connection.name)}</strong><span class="admin-cell-sub mono">${escapeHtml(connection.tenantId)}</span></td>
+            <td>${escapeHtml(integrations.approverEmail)}</td>
+            <td>${integrations.linear.configured ? `<span class="admin-cell-sub mono">${escapeHtml(integrations.linear.teamId ?? '')}</span>` : '<span class="admin-cell-sub">Não configurado</span>'}</td>
+            <td>${integrations.slack.configured ? `<span class="admin-cell-sub mono">${escapeHtml(integrations.slack.channelId ?? '')}</span>` : '<span class="admin-cell-sub">Não configurado</span>'}</td>
+            <td class="admin-table-action"><button class="admin-button admin-button--small admin-button--danger" type="button" data-remove-integrations="${connection.id}">Remover</button></td>
+          </tr>`;
+        }).join('');
+    }
+    const integrationsSelect = get<HTMLSelectElement>('#admin-integrations-connection');
+    if (integrationsSelect) {
+      const previous = integrationsSelect.value;
+      integrationsSelect.innerHTML = overview.connections.length === 0
+        ? '<option value="">Nenhuma conexão criada</option>'
+        : overview.connections.map((item) => `<option value="${item.id}">${escapeHtml(item.name)} · ${escapeHtml(item.tenantId)}</option>`).join('');
+      if (overview.connections.some((item) => item.id === previous)) integrationsSelect.value = previous;
+      integrationsSelect.disabled = overview.connections.length === 0;
+      const saveButton = get<HTMLButtonElement>('#admin-save-integrations');
+      if (saveButton) saveButton.disabled = overview.connections.length === 0 || busy;
     }
   }
 
@@ -426,6 +486,39 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
     }
   }
 
+  async function onSaveIntegrations(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (!integrationsForm || busy) return;
+    const data = new FormData(integrationsForm);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    const linear = { apiKey: text('linearApiKey'), teamId: text('linearTeamId') };
+    const slack = { botToken: text('slackBotToken'), channelId: text('slackChannelId') };
+    const partial = (pair: Record<string, string>) => Object.values(pair).filter(Boolean).length === 1;
+    errorMessage = '';
+    noticeMessage = '';
+    if (partial(linear) || partial(slack)) {
+      errorMessage = 'Preencha a credencial e o destino juntos: chave e time do Linear, token e canal do Slack.';
+      renderMessages();
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.setIntegrations(text('connectionId'), {
+        approverEmail: text('approverEmail'),
+        ...(linear.apiKey ? { linear } : {}),
+        ...(slack.botToken ? { slack } : {}),
+      });
+      integrationsForm.reset();
+      overview = await api.overview();
+      noticeMessage = 'Destinos salvos. As entregas deste cliente passam a pedir aprovação por e-mail.';
+      render();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function closeModal(): void {
     created = null;
     renderModal();
@@ -489,6 +582,22 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
         .finally(() => setBusy(false));
       return;
     }
+    const removeIntegrations = target?.closest<HTMLButtonElement>('[data-remove-integrations]');
+    if (removeIntegrations) {
+      const id = removeIntegrations.dataset.removeIntegrations;
+      if (!id || busy || !window.confirm('Remover os destinos apaga as credenciais do Linear e do Slack deste cliente. Entregas pendentes não poderão ser enviadas. Continuar?')) return;
+      setBusy(true);
+      void api.removeIntegrations(id)
+        .then(async () => {
+          overview = await api.overview();
+          noticeMessage = 'Destinos removidos.';
+          errorMessage = '';
+          render();
+        })
+        .catch(showError)
+        .finally(() => setBusy(false));
+      return;
+    }
     if (target?.closest('#admin-close-modal, #admin-finish-modal')) {
       closeModal();
       return;
@@ -526,6 +635,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
   loginForm?.addEventListener('submit', onLogin);
   connectionForm?.addEventListener('submit', onCreateConnection);
   keyForm?.addEventListener('submit', onCreateKey);
+  integrationsForm?.addEventListener('submit', onSaveIntegrations);
   root.addEventListener('click', onRootClick);
   document.addEventListener('keydown', onKeydown);
   get('#admin-refresh')?.addEventListener('click', () => { if (!busy) void loadOverview(); });

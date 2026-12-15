@@ -11,6 +11,22 @@ export interface McpConnection {
   createdAt: string;
   updatedAt: string;
   keyCount: number;
+  /** Null when deliveries are off on this server or nothing is registered for this customer. */
+  integrations?: McpIntegrations | null;
+}
+
+/** What the server tells about a customer's Linear and Slack. Credentials are never returned. */
+export interface McpIntegrations {
+  approverEmail: string;
+  linear: { configured: boolean; teamId: string | null };
+  slack: { configured: boolean; channelId: string | null };
+  updatedAt: string;
+}
+
+export interface McpIntegrationsInput {
+  approverEmail: string;
+  linear?: { apiKey: string; teamId: string };
+  slack?: { botToken: string; channelId: string };
 }
 
 export interface McpAccessKey {
@@ -34,6 +50,7 @@ export interface McpAdminOverview {
   mcpPath: '/mcp';
   connections: McpConnection[];
   keys: McpAccessKey[];
+  deliveriesEnabled?: boolean;
 }
 
 export interface CreatedMcpKey {
@@ -114,6 +131,15 @@ export class McpAdminApi {
       method: 'POST',
       body: input,
     }) as unknown as CreatedMcpKey;
+  }
+
+  async setIntegrations(connectionId: string, input: McpIntegrationsInput): Promise<McpIntegrations> {
+    const payload = await this.request(`/connections/${encodeURIComponent(connectionId)}/integrations`, { method: 'PUT', body: input });
+    return payload.integrations as McpIntegrations;
+  }
+
+  async removeIntegrations(connectionId: string): Promise<void> {
+    await this.request(`/connections/${encodeURIComponent(connectionId)}/integrations`, { method: 'DELETE' });
   }
 
   async revokeKey(id: string): Promise<McpAccessKey> {

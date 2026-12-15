@@ -17,6 +17,8 @@ export interface FindingTicket {
   summary: string;
   details: string[];
   links?: Array<{ label: string; url: string }>;
+  /** Closing line of the issue and the alert. Defaults to the LAB wording. */
+  footer?: string;
 }
 
 export type NotifyState = 'NOT_CONFIGURED' | 'SENT' | 'ERROR';
@@ -38,7 +40,7 @@ export function renderTicketMarkdown(ticket: FindingTicket): string {
     ...ticket.details.map((d) => `- ${sanitizeOutput(d)}`),
     ...(ticket.links?.length ? ['', ...ticket.links.map((l) => `- [${sanitizeOutput(l.label)}](${l.url})`)] : []),
     '',
-    `PatchCat · ${fingerprintMarker(ticket.fingerprint)} · LAB · revisão humana obrigatória`,
+    `PatchCat · ${fingerprintMarker(ticket.fingerprint)} · ${sanitizeOutput(ticket.footer ?? 'LAB · revisão humana obrigatória')}`,
   ];
   return lines.join('\n');
 }

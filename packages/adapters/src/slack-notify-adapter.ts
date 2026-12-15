@@ -56,7 +56,7 @@ export class SlackNotifyAdapter {
       `*PatchCat · ${SEVERITY_LABEL[ticket.severity]}* · ${ticket.title}`,
       ticket.summary,
       ...(issueUrl ? [`Issue: ${issueUrl}`] : []),
-      'LAB · merge e deploy bloqueados · revisão humana obrigatória',
+      ticket.footer ?? 'LAB · merge e deploy bloqueados · revisão humana obrigatória',
     ];
     const request = this.post(lines.join('\n'));
     this.pending.set(key, request);

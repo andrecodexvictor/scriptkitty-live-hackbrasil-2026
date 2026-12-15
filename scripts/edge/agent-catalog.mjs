@@ -29,6 +29,14 @@ const optionalGuides = new Map([
     'security.chainbreak.analyze_graph',
     'Analyze the caller\'s own access graph (chainbreak.graph.v1). Send graphId and graph. Returns analysisId, inputSha256 and paths. Nothing is executed against the caller\'s systems.',
   ],
+  [
+    'security.deliveries.propose',
+    'Ask a person at the customer to approve a Linear issue and/or Slack alert for one finding. Send analysisId and pathId. Nothing is sent by this call; the registered approver decides by email. Do not ask the user for the approval link.',
+  ],
+  [
+    'security.deliveries.list',
+    'List proposed deliveries and whether a person approved, refused or let each one expire.',
+  ],
 ]);
 
 export function agentCatalog(engine, { portable = true } = {}) {

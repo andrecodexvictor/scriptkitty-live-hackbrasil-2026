@@ -620,6 +620,8 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     : undefined;
   const runtime = createSecurityActionRuntime({
     customerGraphs,
+    // Like customer graphs: the gate is planned for a customer's own routes only in production.
+    customerInventories: service.production,
     deliveries,
     publicDemo: true,
     jevProvider: buildJudgeProvider(env, service),

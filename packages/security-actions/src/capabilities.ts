@@ -22,6 +22,7 @@ import {
   planScanGate,
   verifyScanGate,
   type GateInventory,
+  type GateSpec,
 } from '../../runtime-guardian/dist/scan-gate/index.js';
 import {
   createTaskIntegrations,
@@ -151,6 +152,11 @@ export interface CreateSecurityActionEngineOptions {
    * registered; without it the engine only analyzes the allowlisted LAB fixtures.
    */
   customerGraphs?: CustomerGraphStore;
+  /**
+   * When true, `security.gate.plan_inventory` and `security.gate.verify_inventory` are registered:
+   * the anti-scan gate is planned and checked against a route inventory submitted by the caller.
+   */
+  customerInventories?: boolean;
   /**
    * External deliveries (Linear, Slack) that wait for a person at the customer to approve them.
    * When set, `security.deliveries.propose` and `security.deliveries.list` are registered.
@@ -393,6 +399,64 @@ const GateVerifyOutputSchema = z.object({
   mergeAllowed: z.literal(false),
   deployAllowed: z.literal(false),
   externalExecution: z.literal(false),
+});
+
+/**
+ * Limits for a route inventory submitted by a customer. The gate plan and its synthetic
+ * verification are computed in memory from it; nothing is stored and no customer system is called.
+ */
+export const CUSTOMER_INVENTORY_LIMITS = Object.freeze({ maxRoutes: 400, maxPathLength: 200 });
+const CUSTOMER_INVENTORY_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+
+const GateInventoryRouteSchema = z
+  .object({
+    path: z.string().min(1).max(CUSTOMER_INVENTORY_LIMITS.maxPathLength).regex(/^\/(?!\/)[A-Za-z0-9._~\-/:]*$/),
+    methods: z.array(z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])).min(1).max(7),
+    kind: z.enum(['page', 'api', 'machine', 'health']),
+    authenticated: z.boolean().optional(),
+  })
+  .strict();
+
+// Routes are validated inside the capability, so a refusal names the field and never the value.
+const GateInventoryInputSchema = z
+  .object({
+    inventoryId: z.string().regex(CUSTOMER_INVENTORY_ID_PATTERN, 'inventoryId: 1 to 63 lowercase letters, digits, dots, underscores or hyphens'),
+    routes: z.array(z.unknown()),
+    targetMode: z.enum(['SUSPECT', 'ALL']).optional(),
+  })
+  .strict();
+
+const customerGateLocks = {
+  dataSource: z.literal('CUSTOMER_INVENTORY'),
+  stored: z.literal(false),
+  mode: z.literal('LAB'),
+  requiresHumanApproval: z.literal(true),
+  autoApplyAllowed: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+  externalExecution: z.literal(false),
+};
+
+const GateInventoryPlanOutputSchema = z.object({
+  inventoryId: z.string().min(1),
+  routeCount: z.number().int().positive(),
+  spec: z.record(z.unknown()),
+  specSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  ...customerGateLocks,
+});
+
+const GateInventoryVerifyOutputSchema = z.object({
+  inventoryId: z.string().min(1),
+  routeCount: z.number().int().positive(),
+  status: z.enum(['VERIFIED_IN_LAB', 'INCONCLUSIVE']),
+  specSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  merkleRoot: z.string().regex(/^[0-9a-f]{64}$/),
+  leafCount: z.number().int().positive(),
+  profiles: z.array(z.record(z.unknown())),
+  checks: z.array(z.object({ id: z.string(), description: z.string(), passed: z.boolean() })),
+  gateStats: z.record(z.unknown()),
+  releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
+  ...customerGateLocks,
 });
 
 const TasksSyncInputSchema = z
@@ -1166,6 +1230,7 @@ export function createSecurityActionRuntime(
             status: 'READY',
             mode: 'LAB',
             inventories: [...GATE_INVENTORY_IDS],
+            customerInventory: options.customerInventories === true,
             requiresHumanApproval: true,
           },
           actionEngine: {
@@ -1891,6 +1956,108 @@ export function createSecurityActionRuntime(
     },
   });
 
+  // Builds the specification from routes the caller sent. Nothing is read from disk or kept.
+  const planCustomerInventory = (
+    input: z.infer<typeof GateInventoryInputSchema>,
+    ctx: CapabilityRunContext
+  ): { spec: GateSpec; routeCount: number } => {
+    const refuse = (message: string): never => {
+      throw new ActionEngineError('INPUT_INVALID', message, { correlationId: ctx.correlationId });
+    };
+    if (input.routes.length < 1 || input.routes.length > CUSTOMER_INVENTORY_LIMITS.maxRoutes) {
+      refuse(`Inventory must list 1 to ${CUSTOMER_INVENTORY_LIMITS.maxRoutes} routes`);
+    }
+    const parsed = z.array(GateInventoryRouteSchema).safeParse(input.routes);
+    if (!parsed.success) {
+      // Field path and error kind only: the received value is never echoed.
+      const issues = parsed.error.errors.slice(0, 8)
+        .map((issue) => `routes.${issue.path.join('.')}: ${issue.code}`);
+      return refuse(`Inventory does not match the route format (${issues.join('; ')})`);
+    }
+    const inventory: GateInventory = { appId: input.inventoryId, routes: parsed.data };
+    return {
+      spec: planScanGate(inventory, { targetMode: input.targetMode ?? 'SUSPECT' }),
+      routeCount: parsed.data.length,
+    };
+  };
+  const customerGateResult = {
+    dataSource: 'CUSTOMER_INVENTORY' as const,
+    stored: false as const,
+    mode: 'LAB' as const,
+    requiresHumanApproval: true as const,
+    autoApplyAllowed: false as const,
+    mergeAllowed: false as const,
+    deployAllowed: false as const,
+    externalExecution: false as const,
+  };
+
+  const gatePlanInventoryCapability = defineCapability({
+    id: 'security.gate.plan_inventory',
+    title: 'Anti-Scan Gate Plan For A Customer Inventory',
+    description:
+      'Builds an anti-scan gate specification from a route inventory submitted by the caller: guarded routes, exemptions, decoys that do not collide with real routes, proof-of-work ladder, rollout phases and configuration snippets. Computed in memory; the inventory is not stored and nothing is executed against customer systems. A proposal only: requires human approval.',
+    inputSchema: GateInventoryInputSchema,
+    outputSchema: GateInventoryPlanOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 2,
+      timeoutMs: 5_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const { spec, routeCount } = planCustomerInventory(input, ctx);
+      return {
+        inventoryId: input.inventoryId,
+        routeCount,
+        spec: spec as unknown as Record<string, unknown>,
+        specSha256: spec.specSha256,
+        ...customerGateResult,
+      };
+    },
+  });
+
+  const gateVerifyInventoryCapability = defineCapability({
+    id: 'security.gate.verify_inventory',
+    title: 'Anti-Scan Gate Synthetic Verification For A Customer Inventory',
+    description:
+      'Rebuilds the gate specification from the submitted route inventory and runs synthetic traffic against it in memory (scanner, legitimate session, second tenant, crawler, proof-of-work solver). No request leaves the server. Returns a Merkle-rooted receipt; VERIFIED_IN_LAB only when the scanner is contained and the other profiles are unaffected. It does not prove behavior of the deployed application.',
+    inputSchema: GateInventoryInputSchema,
+    outputSchema: GateInventoryVerifyOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 5,
+      timeoutMs: 15_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const { spec, routeCount } = planCustomerInventory(input, ctx);
+      const receipt = verifyScanGate(spec);
+      return {
+        inventoryId: input.inventoryId,
+        routeCount,
+        status: receipt.status,
+        specSha256: receipt.specSha256,
+        merkleRoot: receipt.merkleRoot,
+        leafCount: receipt.leafCount,
+        profiles: receipt.profiles as unknown as Array<Record<string, unknown>>,
+        checks: receipt.checks,
+        gateStats: receipt.gateStats as unknown as Record<string, unknown>,
+        releaseDecision: receipt.releaseDecision,
+        ...customerGateResult,
+      };
+    },
+  });
+
   const tasksSyncCapability = defineCapability({
     id: 'security.tasks.sync',
     title: 'Sync Findings To Tasks',
@@ -2076,6 +2243,7 @@ export function createSecurityActionRuntime(
   });
   const customerTools = [
     ...(customerGraphs ? [analyzeGraphCapability] : []),
+    ...(options.customerInventories ? [gatePlanInventoryCapability, gateVerifyInventoryCapability] : []),
     ...(deliveries ? [deliveriesProposeCapability, deliveriesListCapability] : []),
   ];
 

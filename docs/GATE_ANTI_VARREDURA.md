@@ -57,6 +57,46 @@ A ordem de ativação recomendada é `OBSERVE` por 24 h, depois `SUSPECT` e, só
   - `lab-app`: as rotas reais do app de LAB;
   - `payments-portal`: um portal sintético, marcado como tal.
 
+## Com as rotas do cliente (`production`)
+
+No modo `production` o cliente envia o próprio inventário de rotas, em vez de escolher um inventário de LAB:
+
+- `security.gate.plan_inventory` devolve a especificação para as rotas enviadas.
+- `security.gate.verify_inventory` refaz a especificação e roda o mesmo tráfego sintético, em memória.
+
+Entrada das duas:
+
+```json
+{
+  "inventoryId": "loja-api",
+  "targetMode": "SUSPECT",
+  "routes": [
+    { "path": "/", "methods": ["GET"], "kind": "page" },
+    { "path": "/healthz", "methods": ["GET"], "kind": "health" },
+    { "path": "/webhooks/pix", "methods": ["POST"], "kind": "machine" },
+    { "path": "/api/pedidos/:id", "methods": ["GET"], "kind": "api", "authenticated": true }
+  ]
+}
+```
+
+| Campo | Regra |
+| --- | --- |
+| `inventoryId` | 1 a 63 letras minúsculas, dígitos, ponto, sublinhado ou hífen |
+| `routes` | 1 a 400 rotas |
+| `path` | Caminho absoluto de até 200 caracteres; `:nome` marca um parâmetro |
+| `methods` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` |
+| `kind` | `page` (navegador), `api`, `machine` (webhook, parceiro) ou `health` |
+| `authenticated` | Opcional: a rota já exige sessão no servidor |
+
+O que vale saber:
+
+- **Nada é guardado.** O inventário é usado na chamada e descartado; a resposta traz `stored: false` e `dataSource: 'CUSTOMER_INVENTORY'`.
+- **Nada é executado nos sistemas do cliente.** A verificação é tráfego sintético contra a especificação, dentro do servidor. `VERIFIED_IN_LAB` diz que o plano contém o scanner simulado sem afetar os outros perfis; não diz como o app publicado se comporta.
+- **O resultado depende do inventário.** Uma rota que ficou de fora não é protegida nem isenta, e pode até virar isca se coincidir com um caminho de scanner.
+- **Recusa sem eco.** Inventário fora do formato volta `INPUT_INVALID` com o campo e o tipo de erro, nunca o valor recebido.
+- Permissão `security:analyze`; custo de 2 unidades no plano e 5 na verificação.
+- As ferramentas `security.gate.plan` e `security.gate.verify`, dos inventários de LAB, continuam fora do modo `production`.
+
 Se o gate não responde, o veredito do ScriptKitty é `INCONCLUSIVE`, nunca `PASS`. Deixar o tráfego passar com o gate fora do ar é uma decisão do cliente, registrada na especificação.
 
 ## Usar num servidor Node
@@ -78,7 +118,7 @@ O adaptador serve `/__gate/worker.js`, `/__gate/verify` e, opcionalmente, `/__ga
 
 - O estado fica em memória, por processo. Várias réplicas precisam de um estado compartilhado antes de aplicar bloqueios.
 - A prova de trabalho encarece a varredura, mas não para quem tem GPU e disposição. Ela não substitui a correção das falhas do app.
-- A demo pública usa os inventários de LAB. Aplicar o gate no app de um cliente é um piloto, com aprovação humana.
+- A demo pública usa os inventários de LAB. Em `production` o plano e a verificação usam as rotas enviadas pelo cliente, mas aplicar o gate no app dele continua sendo um piloto, com aprovação humana.
 
 ## Testes
 

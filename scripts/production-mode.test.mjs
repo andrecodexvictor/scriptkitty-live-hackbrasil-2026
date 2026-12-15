@@ -162,11 +162,30 @@ test('production mode analyzes a customer graph over MCP, isolated per tenant; t
   assert.equal(foreign.result?.isError ?? Boolean(foreign.error), true);
   assert.doesNotMatch(JSON.stringify(foreign), /pagamentos/);
 
+  // The anti-scan gate is planned and checked for the customer's own routes, in memory.
+  assert.equal(tools.result.tools.some((tool) => tool.name === 'scriptkitty_gate_plan_inventory'), true);
+  const inventory = { inventoryId: 'loja', routes: [
+    { path: '/', methods: ['GET'], kind: 'page' },
+    { path: '/healthz', methods: ['GET'], kind: 'health' },
+    { path: '/api/pedidos/:id', methods: ['GET'], kind: 'api', authenticated: true },
+  ] };
+  const planned = await call(acme, '/mcp', 'security.gate.plan_inventory', inventory);
+  assert.notEqual(planned.result?.isError, true, JSON.stringify(planned).slice(0, 400));
+  assert.equal(planned.result.structuredContent.dataSource, 'CUSTOMER_INVENTORY');
+  assert.deepEqual(planned.result.structuredContent.spec.exemptPaths, ['/healthz']);
+  const verified = await call(acme, '/mcp', 'security.gate.verify_inventory', inventory);
+  assert.equal(verified.result.structuredContent.status, 'VERIFIED_IN_LAB');
+  assert.equal(verified.result.structuredContent.specSha256, planned.result.structuredContent.specSha256);
+  // The LAB-inventory tools stay closed in production.
+  const closed = await api.rpc('/mcp', 'tools/call', { name: 'security.gate.plan', arguments: { inventoryId: 'lab-app' } }, { Authorization: `Bearer ${acme}` });
+  assert.equal(closed.status, 403);
+
   const lab = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe' });
   t.after(lab.close);
   const labApi = client(lab.port);
   const labTools = await (await labApi.rpc('/agent/mcp', 'tools/list', {})).json();
   assert.equal(labTools.result.tools.some((tool) => tool.name.includes('analyze_graph')), false);
+  assert.equal(labTools.result.tools.some((tool) => tool.name.includes('inventory')), false);
   const labCall = await labApi.rpc('/mcp', 'tools/call', { name: 'security.chainbreak.analyze_graph', arguments: { graphId: 'x', graph } });
   assert.equal(labCall.status, 403);
 });

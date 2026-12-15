@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ActionEngineError, createSecurityActionRuntime, CUSTOMER_INVENTORY_LIMITS, PlanLedger } from '../dist/index.js';
+
+const principal = (tenantId, scopes = ['security:analyze']) => ({ principalId: 'key:' + tenantId, tenantId, roles: ['oauth-client'], scopes });
+const routes = [
+  { path: '/', methods: ['GET'], kind: 'page' },
+  { path: '/healthz', methods: ['GET'], kind: 'health' },
+  { path: '/webhooks/pix', methods: ['POST'], kind: 'machine' },
+  { path: '/api/charges', methods: ['GET', 'POST'], kind: 'api', authenticated: true },
+  { path: '/api/charges/:id', methods: ['GET'], kind: 'api', authenticated: true },
+  { path: '/admin/users', methods: ['GET'], kind: 'api', authenticated: true },
+];
+
+function setup(t, options = { customerInventories: true }) {
+  const runtime = createSecurityActionRuntime({ publicDemo: true, plans: new PlanLedger({ assignments: { acme: 'team' } }), ...options });
+  t.after(() => runtime.close());
+  const call = (id, input, who = principal('acme')) => runtime.engine.invoke(id, input, { principal: who });
+  return { runtime, call };
+}
+const refuses = (code, pattern) => (error) => {
+  assert.ok(error instanceof ActionEngineError, String(error));
+  assert.equal(error.code, code);
+  if (pattern) assert.match(error.publicMessage ?? error.message, pattern);
+  return true;
+};
+
+test('inventory tools are absent unless customer inventories are enabled', (t) => {
+  const { runtime } = setup(t, {});
+  assert.equal(runtime.engine.getCapability('security.gate.plan_inventory'), undefined);
+  assert.equal(runtime.engine.getCapability('security.gate.verify_inventory'), undefined);
+  // The LAB-only gate tools stay out of the public catalog in both cases.
+  assert.equal(runtime.engine.getCapability('security.gate.plan'), undefined);
+});
+
+test('plans a gate for the submitted routes: exemptions, decoys that do not collide, locks', async (t) => {
+  const { call } = setup(t);
+  const withEnv = [...routes, { path: '/.env', methods: ['GET'], kind: 'page' }];
+  const plan = await call('security.gate.plan_inventory', { inventoryId: 'simpay-back', routes: withEnv });
+
+  assert.equal(plan.inventoryId, 'simpay-back');
+  assert.equal(plan.routeCount, withEnv.length);
+  assert.equal(plan.dataSource, 'CUSTOMER_INVENTORY');
+  assert.equal(plan.stored, false);
+  assert.equal(plan.spec.appId, 'simpay-back');
+  assert.deepEqual(plan.spec.exemptPaths, ['/healthz', '/webhooks/pix']);
+  assert.equal(plan.spec.trapPaths.includes('/.env'), false, 'a real route is never used as a decoy');
+  assert.equal(plan.spec.issues.some((issue) => issue.code === 'TRAP_COLLISION'), true);
+  assert.equal(plan.spec.routes.find((route) => route.path === '/admin/users').challengeAs, 'JSON');
+  for (const lock of ['autoApplyAllowed', 'mergeAllowed', 'deployAllowed', 'externalExecution']) assert.equal(plan[lock], false);
+  assert.equal(plan.requiresHumanApproval, true);
+
+  // Deterministic: the same inventory gives the same specification.
+  const again = await call('security.gate.plan_inventory', { inventoryId: 'simpay-back', routes: withEnv });
+  assert.equal(again.specSha256, plan.specSha256);
+});
+
+test('verifies with synthetic traffic in memory and returns a receipt', async (t) => {
+  const { call } = setup(t);
+  const receipt = await call('security.gate.verify_inventory', { inventoryId: 'simpay-back', routes });
+  assert.equal(receipt.status, 'VERIFIED_IN_LAB');
+  assert.equal(receipt.checks.every((check) => check.passed), true);
+  assert.match(receipt.merkleRoot, /^[0-9a-f]{64}$/);
+  assert.equal(receipt.releaseDecision, 'PENDING_HUMAN_APPROVAL');
+  assert.equal(receipt.externalExecution, false);
+  const plan = await call('security.gate.plan_inventory', { inventoryId: 'simpay-back', routes });
+  assert.equal(receipt.specSha256, plan.specSha256);
+});
+
+test('refuses malformed inventories without echoing the received values', async (t) => {
+  const { call } = setup(t);
+  const secret = 'https://interno.exemplo/segredo?token=abc';
+  const bad = [
+    [{ path: secret, methods: ['GET'], kind: 'page' }],
+    [{ path: '/ok', methods: ['GET'], kind: 'page', description: secret }],
+    [{ path: '/ok', methods: ['TRACE'], kind: 'page' }],
+    [{ path: '//evil.example/x', methods: ['GET'], kind: 'page' }],
+    [{ path: '/ok', methods: ['GET'], kind: 'admin' }],
+    [],
+    Array.from({ length: CUSTOMER_INVENTORY_LIMITS.maxRoutes + 1 }, (_, i) => ({ path: '/r' + i, methods: ['GET'], kind: 'page' })),
+  ];
+  for (const list of bad) {
+    for (const id of ['security.gate.plan_inventory', 'security.gate.verify_inventory']) {
+      await assert.rejects(call(id, { inventoryId: 'app', routes: list }), (error) => {
+        refuses('INPUT_INVALID')(error);
+        assert.doesNotMatch((error.publicMessage ?? '') + error.message, /segredo|evil\.example|TRACE/);
+        return true;
+      });
+    }
+  }
+  await assert.rejects(call('security.gate.plan_inventory', { inventoryId: '../etc', routes }), refuses('INPUT_INVALID'));
+  await assert.rejects(call('security.gate.plan_inventory', { inventoryId: 'app', routes, extra: true }), refuses('INPUT_INVALID'));
+});
+
+test('needs the analyze permission', async (t) => {
+  const { call } = setup(t);
+  await assert.rejects(
+    call('security.gate.plan_inventory', { inventoryId: 'app', routes }, principal('acme', ['security:read'])),
+    refuses('FORBIDDEN')
+  );
+});
+
+test('overlapping routes (a static path beside a parameter, one pattern per method) do not penalize legitimate sessions', async (t) => {
+  const { call } = setup(t);
+  const overlapping = [
+    { path: '/merchants/:slug', methods: ['GET'], kind: 'api' },
+    { path: '/merchants/me', methods: ['PATCH'], kind: 'api', authenticated: true },
+    { path: '/charges/:id', methods: ['GET'], kind: 'api', authenticated: true },
+    { path: '/charges/:code', methods: ['DELETE'], kind: 'api', authenticated: true },
+  ];
+  const started = Date.now();
+  const receipt = await call('security.gate.verify_inventory', { inventoryId: 'sobrepostas', routes: overlapping });
+  assert.equal(receipt.status, 'VERIFIED_IN_LAB');
+  const legitimate = receipt.profiles.find((profile) => profile.profile === 'legitimate');
+  assert.deepEqual(Object.keys(legitimate.statuses), ['200']);
+  assert.equal(legitimate.solvedChallenges, 0);
+  assert.ok(Date.now() - started < 5_000);
+});
+
+test('the largest accepted inventory is verified well within the time limit', async (t) => {
+  const { call } = setup(t);
+  const many = Array.from({ length: CUSTOMER_INVENTORY_LIMITS.maxRoutes }, (_, i) =>
+    i % 2 ? { path: `/r${i}/me`, methods: ['PATCH'], kind: 'api' } : { path: `/r${i + 1}/:id`, methods: ['GET'], kind: 'api', authenticated: true });
+  const started = Date.now();
+  const receipt = await call('security.gate.verify_inventory', { inventoryId: 'grande', routes: many, targetMode: 'ALL' });
+  assert.equal(receipt.status, 'VERIFIED_IN_LAB');
+  assert.ok(Date.now() - started < 5_000);
+});

@@ -30,6 +30,14 @@ const optionalGuides = new Map([
     'Analyze the caller\'s own access graph (chainbreak.graph.v1). Send graphId and graph. Returns analysisId, inputSha256 and paths. Nothing is executed against the caller\'s systems.',
   ],
   [
+    'security.gate.plan_inventory',
+    'Plan an anti-scan gate for the caller\'s own route inventory. Send inventoryId and routes (path, methods, kind: page|api|machine|health, authenticated). Returns the specification: guarded routes, exemptions, decoys, rollout phases. A proposal only; nothing is applied or stored.',
+  ],
+  [
+    'security.gate.verify_inventory',
+    'Check that plan with synthetic traffic in memory (scanner, legitimate session, second tenant, crawler). Same input as plan_inventory. Returns a receipt. It does not test the deployed application.',
+  ],
+  [
     'security.deliveries.propose',
     'Ask a person at the customer to approve a Linear issue and/or Slack alert for one finding. Send analysisId and pathId. Nothing is sent by this call; the registered approver decides by email. Do not ask the user for the approval link.',
   ],

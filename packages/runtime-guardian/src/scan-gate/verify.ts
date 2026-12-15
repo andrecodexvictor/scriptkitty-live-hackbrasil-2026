@@ -68,10 +68,29 @@ function routeProbes(spec: GateSpec, kinds: ReadonlyArray<string>): Probe[] {
     }));
 }
 
+type RouteMatcher = { pattern: RegExp; methods: ReadonlyArray<string> };
+const matchersBySpec = new WeakMap<GateSpec, RouteMatcher[]>();
+
+function routeMatchers(spec: GateSpec): RouteMatcher[] {
+  let matchers = matchersBySpec.get(spec);
+  if (!matchers) {
+    matchers = spec.routes.map((r) => ({
+      pattern: new RegExp(`^${r.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[^/]+/g, '[^/]+')}$`, 'i'),
+      methods: r.methods,
+    }));
+    matchersBySpec.set(spec, matchers);
+  }
+  return matchers;
+}
+
+/**
+ * Answers like a router: a path served by several routes (`/users/me` next to `/users/:id`, or the
+ * same pattern declared once per method) succeeds when any of them accepts the method.
+ */
 function routeStatus(spec: GateSpec, method: string, path: string): number {
-  const route = spec.routes.find((r) => new RegExp(`^${r.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[^/]+/g, '[^/]+')}$`, 'i').test(path));
-  if (!route) return 404;
-  return route.methods.includes(method) ? 200 : 405;
+  const matching = routeMatchers(spec).filter((r) => r.pattern.test(path));
+  if (matching.length === 0) return 404;
+  return matching.some((r) => r.methods.includes(method)) ? 200 : 405;
 }
 
 class LabClient {

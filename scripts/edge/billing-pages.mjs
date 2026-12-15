@@ -3,7 +3,14 @@
 // pagamento é escolhida na fatura hospedada pelo Asaas: este servidor não recebe dados de cartão.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { escapeHtml, page, privatePageHeaders } from './html-page.mjs';
+
+// Limite próprio destas rotas, além do limite geral do servidor.
+const ownLimit = (limit) => rateLimit({
+  windowMs: 60_000, limit, legacyHeaders: false,
+  keyGenerator: (req, res) => res.locals.visit?.origin?.key ?? req.ip ?? 'unknown',
+});
 
 const CYCLES = { mensal: 'MONTHLY', anual: 'YEARLY' };
 const brl = (value) => 'R$ ' + Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -21,6 +28,7 @@ function sameText(left, right) {
 export function createSignupRouter({ billing, planCatalog, trialDays, priceBrl, sandbox, requestLimit, signupLimit, onEvent = () => {} }) {
   const router = express.Router();
   router.use(requestLimit);
+  router.use(ownLimit(60));
   router.use(privatePageHeaders);
   router.use(express.urlencoded({ extended: false, limit: 4096 }));
   router.use((req, res, next) => {
@@ -135,6 +143,7 @@ export function createSignupRouter({ billing, planCatalog, trialDays, priceBrl, 
 export function createAsaasWebhookRouter({ billing, webhookToken, requestLimit, afterEvent = () => {} }) {
   const router = express.Router();
   router.use(requestLimit);
+  router.use(ownLimit(300));
   router.post('/', express.json({ limit: '64kb', inflate: false }), async (req, res) => {
     if (!sameText(req.get('asaas-access-token'), webhookToken)) return res.status(401).json({ error: 'unauthorized' });
     try {

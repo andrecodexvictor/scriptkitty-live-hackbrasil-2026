@@ -3,6 +3,7 @@
 // no servidor; nenhum formulário escolhe de qual cliente são os dados.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { escapeHtml, page, privatePageHeaders } from './html-page.mjs';
 
 const COOKIE = 'sk_conta';
@@ -65,6 +66,11 @@ export function createPortalRouter({
 }) {
   const router = express.Router();
   router.use(requestLimit);
+  // Limite próprio da área do cliente, além do limite geral do servidor: 120 pedidos por minuto por origem.
+  router.use(rateLimit({
+    windowMs: 60_000, limit: 120, legacyHeaders: false,
+    keyGenerator: (req, res) => res.locals.visit?.origin?.key ?? req.ip ?? 'unknown',
+  }));
   router.use(privatePageHeaders);
   router.use(express.urlencoded({ extended: false, limit: 4096 }));
   // Um site de terceiros não envia formulários em nome da pessoa.

@@ -16,14 +16,21 @@ import {
   type JevProviderStatus,
 } from './schemas.js';
 
+/**
+ * Question shapes of the TypeSafe `POST /v1/systemone` API (see its OpenAPI document):
+ * a yes/no question takes criteria as `{ true, false }`, and a choice question takes a map of
+ * choice name to the description of when it applies.
+ */
+export type NoulCriteria = { true?: string | string[]; false?: string | string[] };
+export type ChoiceCriteria = Record<string, string | null>;
 export type QuestionDefinition =
-  | { type: 'noul'; instructions: string; criteria?: string[] }
-  | { type: 'choice'; instructions: string; criteria: string[] };
+  | { type: 'noul'; instructions: string; criteria?: NoulCriteria }
+  | { type: 'choice'; instructions: string; criteria: ChoiceCriteria };
 
 export function noul(
   instructions: string,
-  criteria?: string[]
-): { type: 'noul'; instructions: string; criteria?: string[] } {
+  criteria?: NoulCriteria
+): { type: 'noul'; instructions: string; criteria?: NoulCriteria } {
   return criteria !== undefined
     ? { type: 'noul', instructions, criteria }
     : { type: 'noul', instructions };
@@ -31,8 +38,8 @@ export function noul(
 
 export function choice(
   instructions: string,
-  criteria: string[]
-): { type: 'choice'; instructions: string; criteria: string[] } {
+  criteria: ChoiceCriteria
+): { type: 'choice'; instructions: string; criteria: ChoiceCriteria } {
   return { type: 'choice', instructions, criteria };
 }
 
@@ -46,26 +53,32 @@ export const JEV_ATOMIC_QUESTION_TEXTS = {
 } as const;
 
 export function buildJevAtomicQuestions(): {
-  evidence_sufficient: { type: 'noul'; instructions: string; criteria?: string[] };
-  needs_manual_review: { type: 'noul'; instructions: string; criteria?: string[] };
-  triage: { type: 'choice'; instructions: string; criteria: string[] };
+  evidence_sufficient: { type: 'noul'; instructions: string; criteria?: NoulCriteria };
+  needs_manual_review: { type: 'noul'; instructions: string; criteria?: NoulCriteria };
+  triage: { type: 'choice'; instructions: string; criteria: ChoiceCriteria };
 } {
   return {
-    evidence_sufficient: noul(JEV_ATOMIC_QUESTION_TEXTS.evidence_sufficient, [
-      'Every cited evidenceId has verified === true and matching non-empty sourceRef',
-      'All graph path edges have valid policyVersion and sourceRef bindings',
-      'Input SHA-256 integrity is verified in LAB scope',
-    ]),
-    needs_manual_review: noul(JEV_ATOMIC_QUESTION_TEXTS.needs_manual_review, [
-      'Any finding is P0 or P1',
-      'Any path is INCONCLUSIVE or has missingReferencesCount > 0',
-      'Any evidence record is missing or unverified or diagnostics indicate truncation',
-    ]),
-    triage: choice(JEV_ATOMIC_QUESTION_TEXTS.triage, [
-      'likely_actionable',
-      'needs_more_evidence',
-      'likely_irrelevant',
-    ]),
+    evidence_sufficient: noul(JEV_ATOMIC_QUESTION_TEXTS.evidence_sufficient, {
+      true: [
+        'Every cited evidenceId has verified === true and matching non-empty sourceRef',
+        'All graph path edges have valid policyVersion and sourceRef bindings',
+        'Input SHA-256 integrity is verified in LAB scope',
+      ],
+      false: 'Any of the conditions for yes does not hold, or cannot be checked from the state',
+    }),
+    needs_manual_review: noul(JEV_ATOMIC_QUESTION_TEXTS.needs_manual_review, {
+      true: [
+        'Any finding is P0 or P1',
+        'Any path is INCONCLUSIVE or has missingReferencesCount > 0',
+        'Any evidence record is missing or unverified or diagnostics indicate truncation',
+      ],
+      false: 'None of the conditions for yes holds',
+    }),
+    triage: choice(JEV_ATOMIC_QUESTION_TEXTS.triage, {
+      likely_actionable: 'Verified evidence supports a policy violation that the owner can act on',
+      needs_more_evidence: 'Evidence is missing, unverified or ambiguous',
+      likely_irrelevant: 'The verified facts show no policy violation',
+    }),
   };
 }
 

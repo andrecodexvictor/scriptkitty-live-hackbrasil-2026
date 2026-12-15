@@ -483,3 +483,19 @@ test('a private key cut off before its END line is still redacted from the AI di
   assert.equal(containsSensitiveMaterial(complete), true);
   assert.equal(containsSensitiveMaterial('no keys here'), false);
 });
+
+test('questions follow the TypeSafe systemone schema: criteria are objects, never arrays', async () => {
+  const { buildJevAtomicQuestions } = await import('../dist/index.js');
+  const questions = buildJevAtomicQuestions();
+  for (const name of ['evidence_sufficient', 'needs_manual_review']) {
+    const { type, criteria } = questions[name];
+    assert.equal(type, 'noul');
+    assert.equal(Array.isArray(criteria), false);
+    assert.deepEqual(Object.keys(criteria).sort(), ['false', 'true']);
+  }
+  assert.equal(questions.triage.type, 'choice');
+  assert.equal(Array.isArray(questions.triage.criteria), false);
+  // The choice names are the ones the answer schema accepts.
+  assert.deepEqual(Object.keys(questions.triage.criteria), ['likely_actionable', 'needs_more_evidence', 'likely_irrelevant']);
+  for (const description of Object.values(questions.triage.criteria)) assert.equal(typeof description, 'string');
+});

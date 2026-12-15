@@ -1,4 +1,4 @@
-import { MockTypeSafeJevProvider } from '@script-kitty/jev-judge';
+import { MockTypeSafeJevProvider, resolveDefaultJevProvider } from '@script-kitty/jev-judge';
 import express from 'express';
 import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -35,6 +35,18 @@ export function serviceSettings(env = process.env) {
   const dataDir = env.SERVICE_DATA_DIR?.trim() ? path.resolve(env.SERVICE_DATA_DIR.trim()) : null;
   if (mode === 'production' && !dataDir) throw new Error('SERVICE_MODE=production exige SERVICE_DATA_DIR');
   return { production: mode === 'production', dataDir };
+}
+
+// The advisory judge is simulated unless production has a provider key. The anonymous LAB demo
+// never calls an external provider: visitors must not spend the operator's credits.
+export function buildJudgeProvider(env = process.env, { production = false } = {}) {
+  const apiKey = env.TYPESAFE_API_KEY?.trim();
+  if (!production || !apiKey) return new MockTypeSafeJevProvider();
+  if (apiKey.length < 16) throw new Error('TYPESAFE_API_KEY parece inválida (menos de 16 caracteres)');
+  const baseURL = parseOptionalHttpsUrl(env.TYPESAFE_BASE_URL, 'TYPESAFE_BASE_URL', {
+    allowLoopbackHttp: env.TYPESAFE_ALLOW_LOOPBACK_HTTP === 'true',
+  });
+  return resolveDefaultJevProvider({ apiKey, baseURL });
 }
 
 function parseOptionalHttpsUrl(raw, label, { allowLoopbackHttp = false } = {}) {
@@ -447,7 +459,7 @@ export async function startPublicDemo(env = process.env) {
   const runtime = createSecurityActionRuntime({
     customerGraphs,
     publicDemo: true,
-    jevProvider: new MockTypeSafeJevProvider(),
+    jevProvider: buildJudgeProvider(env, service),
     // The anonymous LAB demo keeps analyses in memory: visitors must not fill the disk.
     dbPath: service.production ? path.join(service.dataDir, 'analyses.sqlite') : ':memory:',
     plans,

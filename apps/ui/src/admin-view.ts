@@ -171,7 +171,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:status" checked /><span>Ver status</span></label>
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:read" checked /><span>Ler análises e evidências</span></label>
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:analyze" checked /><span>Rodar análises</span></label>
-                <label class="admin-check"><input type="checkbox" name="scopes" value="security:judge" /><span>Pedir avaliação do juiz</span></label>
+                <label class="admin-check"><input type="checkbox" name="scopes" value="security:judge" /><span>Pedir avaliação consultiva (envia um resumo sem segredos ao provedor de IA, se configurado)</span></label>
                 <label class="admin-check"><input type="checkbox" name="scopes" value="security:remediate" /><span>Gerar proposta de correção</span></label>
                 <small>Marque só o que este cliente de IA precisa.</small>
               </fieldset>

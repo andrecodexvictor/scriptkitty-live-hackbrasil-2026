@@ -67,6 +67,7 @@ import {
 import {
   AdjudicationResultSchema,
   evaluateWithJevJudge,
+  MockTypeSafeJevProvider,
   resolveJevProviderStatus,
   type JevEscalationPolicyConfig,
   type JevProvider,
@@ -697,6 +698,12 @@ export function createSecurityActionRuntime(
   });
 
   const customerGraphs = options.customerGraphs;
+  // The security:judge permission is the customer's consent to send a scrubbed summary to the
+  // external advisory provider. A caller without it never triggers an external request.
+  const judgeProviderFor = (ctx: CapabilityRunContext): JevProvider | undefined =>
+    options.jevProvider?.mode === 'LIVE' && !ctx.principal.scopes.some((scope) => ['security:judge', 'security:*', '*'].includes(scope))
+      ? new MockTypeSafeJevProvider()
+      : options.jevProvider;
   const analyzeGraphCapability = defineCapability({
     id: 'security.chainbreak.analyze_graph',
     title: 'ChainBreak Customer Graph Analyze',
@@ -1267,7 +1274,7 @@ export function createSecurityActionRuntime(
               correlationId: ctx.correlationId,
             },
             escalationPolicy: options.escalationPolicy,
-            provider: options.jevProvider,
+            provider: judgeProviderFor(ctx),
             client: options.typesafeClient,
             signal: ctx.signal,
             timeoutMs: ctx.budgetRemainingMs,

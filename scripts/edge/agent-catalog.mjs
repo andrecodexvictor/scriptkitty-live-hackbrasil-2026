@@ -23,17 +23,25 @@ const guides = new Map([
   ['security.audit.get', 'Read the synthetic audit using auditId or analysisId.'],
 ]);
 
+// Registered only by a production deployment that keeps customer graphs.
+const optionalGuides = new Map([
+  [
+    'security.chainbreak.analyze_graph',
+    'Analyze the caller\'s own access graph (chainbreak.graph.v1). Send graphId and graph. Returns analysisId, inputSha256 and paths. Nothing is executed against the caller\'s systems.',
+  ],
+]);
+
 export function agentCatalog(engine, { portable = true } = {}) {
   const names = new Map();
   const catalog = engine
     .list()
-    .filter((tool) => guides.has(tool.id))
+    .filter((tool) => guides.has(tool.id) || optionalGuides.has(tool.id))
     .map((tool) => {
       const id = portable ? 'scriptkitty_' + tool.id.slice('security.'.length).replaceAll('.', '_') : tool.id;
       names.set(id, tool.id);
-      return portable ? { ...tool, id, description: guides.get(tool.id) } : tool;
+      return portable ? { ...tool, id, description: guides.get(tool.id) ?? optionalGuides.get(tool.id) } : tool;
     });
-  if (names.size !== guides.size) throw new Error('Incomplete public LAB catalog');
+  if ([...guides.keys()].some((id) => ![...names.values()].includes(id))) throw new Error('Incomplete public LAB catalog');
   return {
     name: portable ? 'scriptkitty-live-lab' : engine.name,
     version: engine.version,

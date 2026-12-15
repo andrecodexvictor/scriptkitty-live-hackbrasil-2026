@@ -32,7 +32,18 @@ import {
 } from './tasks.js';
 import type { PlanLedger } from './plans.js';
 import {
+  bindCustomerGraph,
+  CUSTOMER_GRAPH_ID_PATTERN,
+  CUSTOMER_GRAPH_LIMITS,
+  CUSTOMER_GRAPH_PREFIX,
+  CustomerGraphError,
+  isCustomerFixtureId,
+  type CustomerGraphStore,
+} from './customer-graphs.js';
+import {
   analyzeFixture,
+  analyzePolicyGraph,
+  PolicyGraphInputSchema,
   ChainBreakError,
   isAllowedFixtureId,
   loadFixtureGraph,
@@ -133,6 +144,11 @@ export interface CreateSecurityActionEngineOptions {
   integrations?: IntegrationsOptions;
   /** Subscription plans per tenant. When set, remote access, monthly budget and integrations follow the plan. */
   plans?: PlanLedger;
+  /**
+   * Where customer-submitted graphs are kept. When set, `security.chainbreak.analyze_graph` is
+   * registered; without it the engine only analyzes the allowlisted LAB fixtures.
+   */
+  customerGraphs?: CustomerGraphStore;
   workspaceRoot?: string;
   kaliRunStore?: KaliLabRunStore;
   jevProvider?: JevProvider;
@@ -238,6 +254,28 @@ const AnalyzeOutputSchema = z.object({
   evidence: z.array(z.record(z.unknown())),
   mode: z.literal('LAB'),
   productionTested: z.literal(false),
+  mergeAllowed: z.literal(false),
+  deployAllowed: z.literal(false),
+});
+
+const AnalyzeGraphInputSchema = z
+  .object({
+    graphId: z.string().regex(CUSTOMER_GRAPH_ID_PATTERN, 'graphId: 1 to 63 lowercase letters, digits, dots, underscores or hyphens'),
+    graph: z.record(z.unknown()),
+  })
+  .strict();
+
+const AnalyzeGraphOutputSchema = z.object({
+  analysisId: z.string().min(1),
+  graphId: z.string().min(1),
+  status: z.string().min(1),
+  idempotentReplay: z.boolean(),
+  stored: z.literal(true),
+  dataSource: z.literal('CUSTOMER_GRAPH'),
+  inputSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  analysis: z.record(z.unknown()),
+  evidence: z.array(z.record(z.unknown())),
+  externalExecution: z.literal(false),
   mergeAllowed: z.literal(false),
   deployAllowed: z.literal(false),
 });
@@ -658,6 +696,110 @@ export function createSecurityActionRuntime(
     },
   });
 
+  const customerGraphs = options.customerGraphs;
+  const analyzeGraphCapability = defineCapability({
+    id: 'security.chainbreak.analyze_graph',
+    title: 'ChainBreak Customer Graph Analyze',
+    description:
+      'Runs deterministic ChainBreak reachability analysis on an access graph submitted by the caller. The graph is bound to the authenticated tenant, hashed, stored and analyzed in memory; nothing is executed against customer systems.',
+    inputSchema: AnalyzeGraphInputSchema,
+    outputSchema: AnalyzeGraphOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 10,
+      timeoutMs: 10_000,
+    },
+    annotations: {
+      readOnly: false,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      try {
+        if (!customerGraphs) {
+          throw new ActionEngineError('EXECUTION_FAILED', 'Customer graph analysis is not configured', {
+            correlationId: ctx.correlationId,
+          });
+        }
+        const graph = bindCustomerGraph(input.graph, input.graphId, ctx.tenantId);
+        const parsed = PolicyGraphInputSchema.safeParse(graph);
+        if (!parsed.success) {
+          // Field path and error kind only: zod messages can repeat the received value, and
+          // values from the customer graph are never echoed.
+          const issues = parsed.error.errors.slice(0, 8)
+            .map((issue) => `${issue.path.join('.') || 'graph'}: ${issue.code}`);
+          throw new ActionEngineError('INPUT_INVALID', `Graph does not match chainbreak.graph.v1 (${issues.join('; ')})`, {
+            correlationId: ctx.correlationId,
+          });
+        }
+        const fixtureId = CUSTOMER_GRAPH_PREFIX + input.graphId;
+        const plan = options.plans?.planFor(ctx.tenantId);
+        if (plan && plan.services !== null && !customerGraphs.hasGraph(ctx.tenantId, input.graphId) &&
+            customerGraphs.countGraphs(ctx.tenantId) >= plan.services) {
+          throw new ActionEngineError(
+            'FORBIDDEN',
+            `Plan ${plan.name} covers ${plan.services} service(s); remove one or change plans to analyze '${input.graphId}'`,
+            { correlationId: ctx.correlationId }
+          );
+        }
+        const now = nowFn();
+        if (plan) {
+          customerGraphs.purgeBefore(ctx.tenantId, new Date(Date.parse(now) - plan.historyDays * 86_400_000).toISOString());
+        }
+        const inputSha256 = verifyGraphIntegrity(graph).computedInputSha256;
+        const policyVersion = parsed.data.policyVersion;
+        const reply = (stored: { analysisId: string; status: string; evidence: unknown }, idempotentReplay: boolean) => ({
+          analysisId: stored.analysisId,
+          graphId: input.graphId,
+          status: stored.status,
+          idempotentReplay,
+          stored: true as const,
+          dataSource: 'CUSTOMER_GRAPH' as const,
+          inputSha256,
+          analysis: stored as unknown as Record<string, unknown>,
+          evidence: stored.evidence as Array<Record<string, unknown>>,
+          externalExecution: false as const,
+          mergeAllowed: false as const,
+          deployAllowed: false as const,
+        });
+
+        // Stored first: a later correction check needs the exact graph behind the analysis.
+        customerGraphs.put(ctx.tenantId, input.graphId, inputSha256, graph, now);
+        const existing = store.findAnalysisByIdempotency(ctx.tenantId, { fixtureId, policyVersion, inputSha256 });
+        if (existing) return reply(existing, true);
+
+        const analysis = analyzePolicyGraph(graph, {
+          executionScope: {
+            tenantId: ctx.tenantId,
+            principalId: ctx.principal.principalId,
+            mode: 'LAB',
+            allowedFixtures: [fixtureId],
+            allowedPolicyVersions: [policyVersion],
+            maxNodes: CUSTOMER_GRAPH_LIMITS.maxNodes,
+            maxDepth: 12,
+            maxPaths: 50,
+            maxDurationMs: Math.max(1, Math.min(5_000, ctx.budgetRemainingMs)),
+            allowProductionExecution: false,
+            allowAutoMergeOrDeploy: false,
+          },
+          now,
+        });
+        const persisted = store.saveAnalysis(ctx.tenantId, analysis, {
+          actorPrincipalId: ctx.principal.principalId,
+          correlationId: ctx.correlationId,
+          sourceRef: fixtureId,
+        });
+        return reply(persisted, false);
+      } catch (err) {
+        if (err instanceof CustomerGraphError) {
+          throw new ActionEngineError('INPUT_INVALID', err.message, { correlationId: ctx.correlationId });
+        }
+        throw mapDomainError(err, ctx);
+      }
+    },
+  });
+
   const getCapability = defineCapability({
     id: 'security.chainbreak.get',
     title: 'ChainBreak Analysis Get',
@@ -834,7 +976,18 @@ export function createSecurityActionRuntime(
         if (input.verifyInMemory) {
           const before = SecurityAnalysisSchema.parse(analysis);
           const proposal = RemediationSpecSchema.parse(spec);
-          const graph = loadFixtureGraph(before.fixtureId, options.fixturesDir);
+          let graph: Record<string, unknown>;
+          if (isCustomerFixtureId(before.fixtureId)) {
+            const kept = customerGraphs?.get(ctx.tenantId, before.fixtureId.slice(CUSTOMER_GRAPH_PREFIX.length), before.inputSha256);
+            if (!kept) {
+              throw new ActionEngineError('NOT_FOUND', 'The graph behind this analysis is no longer stored; analyze it again to check a correction.', {
+                correlationId: ctx.correlationId,
+              });
+            }
+            graph = kept;
+          } else {
+            graph = loadFixtureGraph(before.fixtureId, options.fixturesDir);
+          }
           const { after, removedEdge, verification: status } = verifyPolicyRemoval(graph, before, proposal);
           const receipts = before.evidence.map((evidence) => {
             if (!evidence.verified) {
@@ -1788,8 +1941,8 @@ export function createSecurityActionRuntime(
     statusCapability, auditStartCapability, auditGetCapability, evidenceGetCapability];
   const catalog = options.defenseMemory
     ? [...policyTools, ...incidentTools(options.defenseMemory), ...repository]
-    : options.publicDemo ? labTools : [
-        ...labTools, gatePlanCapability, gateVerifyCapability, tasksSyncCapability, tasksListCapability,
+    : options.publicDemo ? [...labTools, ...(customerGraphs ? [analyzeGraphCapability] : [])] : [
+        ...labTools, ...(customerGraphs ? [analyzeGraphCapability] : []), gatePlanCapability, gateVerifyCapability, tasksSyncCapability, tasksListCapability,
         ...kaliLabCapabilities,
       ];
 

@@ -121,3 +121,52 @@ test('production mode enforces key scopes, keeps usage across restarts and recor
   assert.equal((await api.admin('/audit?tenantId=../x')).status, 400);
   assert.equal((await api.admin('/audit?limit=9999')).status, 400);
 });
+
+test('production mode analyzes a customer graph over MCP, isolated per tenant; the LAB demo does not offer it', async (t) => {
+  const { readFileSync } = await import('node:fs');
+  const graph = JSON.parse(readFileSync(new URL('../fixtures/payments-lab/unsafe-rollout.json', import.meta.url), 'utf8'));
+  const { env, directory } = environment(t);
+  const demo = await startPublicDemo(env);
+  t.after(demo.close);
+  const api = client(demo.port);
+
+  const keyFor = async (tenantId) => {
+    const connection = (await (await api.admin('/connections', {
+      method: 'POST', body: { name: 'Cliente ' + tenantId, tenantId, planId: 'team' },
+    })).json()).connection;
+    return (await (await api.admin(`/connections/${connection.id}/keys`, {
+      method: 'POST', body: { name: 'Chave', durationMinutes: 60, scopes: ['security:analyze', 'security:read'] },
+    })).json()).token;
+  };
+  const acme = await keyFor('acme');
+  const globex = await keyFor('globex');
+  const call = async (token, route, name, args) =>
+    (await api.rpc(route, 'tools/call', { name, arguments: args }, { Authorization: `Bearer ${token}` })).json();
+
+  const tools = await (await api.rpc('/agent/mcp', 'tools/list', {}, { Authorization: `Bearer ${acme}` })).json();
+  assert.equal(tools.result.tools.some((tool) => tool.name === 'scriptkitty_chainbreak_analyze_graph'), true);
+
+  // Larger than the 64 kB LAB body limit, within the 200 kB graph limit.
+  const big = { ...graph, description: graph.description + ' ' + 'x'.repeat(90_000) };
+  const analyzed = await call(acme, '/mcp', 'security.chainbreak.analyze_graph', { graphId: 'pagamentos', graph: big });
+  assert.notEqual(analyzed.result?.isError, true, JSON.stringify(analyzed).slice(0, 400));
+  const result = analyzed.result.structuredContent;
+  assert.equal(result.dataSource, 'CUSTOMER_GRAPH');
+  assert.equal(result.analysis.tenantId, 'acme');
+  assert.ok(result.analysis.paths.length > 0);
+  assert.ok(existsSync(path.join(directory, 'graphs.sqlite')));
+
+  const own = await call(acme, '/mcp', 'security.chainbreak.get', { analysisId: result.analysisId });
+  assert.notEqual(own.result?.isError, true);
+  const foreign = await call(globex, '/mcp', 'security.chainbreak.get', { analysisId: result.analysisId });
+  assert.equal(foreign.result?.isError ?? Boolean(foreign.error), true);
+  assert.doesNotMatch(JSON.stringify(foreign), /pagamentos/);
+
+  const lab = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe' });
+  t.after(lab.close);
+  const labApi = client(lab.port);
+  const labTools = await (await labApi.rpc('/agent/mcp', 'tools/list', {})).json();
+  assert.equal(labTools.result.tools.some((tool) => tool.name.includes('analyze_graph')), false);
+  const labCall = await labApi.rpc('/mcp', 'tools/call', { name: 'security.chainbreak.analyze_graph', arguments: { graphId: 'x', graph } });
+  assert.equal(labCall.status, 403);
+});

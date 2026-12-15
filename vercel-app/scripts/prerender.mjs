@@ -300,7 +300,7 @@ ${LANDING.pt.who.map((w) => `- **${w.title}.** ${w.text}`).join('\n')}
 
 ${steps}
 
-Hoje o produto roda em modo laboratório (LAB), com dados sintéticos, e toda correção exige aprovação humana. O resultado prova um caminho no modelo de permissões, não uma invasão executada. Não substitui um pentest completo.
+A demonstração pública roda em modo laboratório (LAB), com dados sintéticos, e toda correção exige aprovação humana. Para empresas existe um modo de serviço com acesso por chave, em piloto: ele analisa o mapa de acessos que o cliente envia e não se conecta aos sistemas dele. O resultado prova um caminho no modelo de permissões, não uma invasão executada. Não substitui um pentest completo.
 
 ## Planos
 

@@ -70,7 +70,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
         <span class="brand-agent-tag">/ Administração</span>
       </a>
       <div class="admin-topbar-actions">
-        <span class="admin-lab-badge">LAB · execução externa bloqueada</span>
+        <span class="admin-lab-badge" id="admin-mode-badge">Merge e deploy bloqueados</span>
         <a class="admin-button admin-button--ghost" href="/console/">Abrir console</a>
         <button class="admin-button admin-button--ghost" id="admin-theme" type="button">Tema claro</button>
         <button class="admin-button admin-button--ghost" id="admin-logout" type="button" hidden>Encerrar sessão</button>
@@ -112,7 +112,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
           </div>
           <button class="admin-button admin-button--ghost" id="admin-refresh" type="button">Atualizar dados</button>
         </div>
-        <div class="admin-boundary" role="note">
+        <div class="admin-boundary" role="note" id="admin-mode-note">
           <strong>Ambiente LAB.</strong> O acesso remoto usa dados sintéticos e ferramentas autorizadas. Merge, deploy e execução externa permanecem bloqueados.
         </div>
         <dl class="admin-stats" aria-label="Resumo do acesso">
@@ -335,6 +335,16 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
       select.disabled = active.length === 0;
       const createButton = get<HTMLButtonElement>('#admin-create-key');
       if (createButton) createButton.disabled = active.length === 0 || busy;
+    }
+
+    const production = overview.serviceMode === 'PRODUCTION';
+    const modeBadge = get('#admin-mode-badge');
+    if (modeBadge) modeBadge.textContent = production ? 'Produção · merge e deploy bloqueados' : 'LAB · dados sintéticos';
+    const modeNote = get('#admin-mode-note');
+    if (modeNote) {
+      modeNote.innerHTML = production
+        ? '<strong>Modo de serviço.</strong> Cada chave acessa só as análises do próprio cliente, feitas sobre o mapa de acessos que ele envia. O servidor não se conecta aos sistemas do cliente. Merge e deploy permanecem bloqueados.'
+        : '<strong>Ambiente LAB.</strong> O acesso remoto usa dados sintéticos e ferramentas autorizadas. Merge, deploy e execução externa permanecem bloqueados.';
     }
 
     const deliveriesSection = get('#admin-deliveries');

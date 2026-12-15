@@ -579,7 +579,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     }
     const consoleCatalog = agentCatalog(runtime.engine, { portable: false });
     mcp = await startMcpHttpServer(consoleCatalog, mcpOptions);
-    const catalog = agentCatalog(runtime.engine);
+    const catalog = agentCatalog(runtime.engine, service.production ? { name: 'scriptkitty-live' } : {});
     const agentOptions = { ...options, port: 0 };
     if (service.production) {
       delete agentOptions.tokens;

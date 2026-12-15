@@ -39,7 +39,7 @@ const optionalGuides = new Map([
   ],
 ]);
 
-export function agentCatalog(engine, { portable = true } = {}) {
+export function agentCatalog(engine, { portable = true, name = 'scriptkitty-live-lab' } = {}) {
   const names = new Map();
   const catalog = engine
     .list()
@@ -51,7 +51,7 @@ export function agentCatalog(engine, { portable = true } = {}) {
     });
   if ([...guides.keys()].some((id) => ![...names.values()].includes(id))) throw new Error('Incomplete public LAB catalog');
   return {
-    name: portable ? 'scriptkitty-live-lab' : engine.name,
+    name: portable ? name : engine.name,
     version: engine.version,
     list: () => catalog,
     invoke(name, input, context) {

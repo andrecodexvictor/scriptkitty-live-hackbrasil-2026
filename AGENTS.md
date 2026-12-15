@@ -4,7 +4,8 @@
 **Autonomous Security Agent:** PatchCat  
 **Primary Capability:** ChainBreak (Deterministic Policy-Graph & Attack-Path Reachability)  
 **Companion Capabilities:** Continuous Security Audit · Verified Remediation · Agent & MCP Security  
-**Operating Mode:** `LAB` (`productionTested: false`, `mergeAllowed: false`, `deployAllowed: false`, `externalExecution: false`)
+**Service Modes:** `LAB` (default: anonymous public demo, synthetic fixtures) and `PRODUCTION` (`SERVICE_MODE=production`: authenticated customers, customer-submitted graphs). See §2.8.  
+**Locks in both modes:** `productionTested: false`, `mergeAllowed: false`, `deployAllowed: false`, `externalExecution: false`
 
 ---
 
@@ -45,11 +46,19 @@ Every agent, contributor, and automated workflow operating in this repository MU
 5. **Loopback-Only Binding & Hardened Kali LAB Containment:**
    - Local MCP Streamable HTTP and UI demo servers bind exclusively to `127.0.0.1` (never `0.0.0.0`).
    - `@script-kitty/kali-mcp-assessment` executes strictly in `LAB_SYNTHETIC` / `LAB_SANDBOX_ONLY` mode using enumerated actions and static `--` `argv` tuples (`shell: false`). Raw shell commands (`run_command`, `execute_shell`, `raw_nmap_args`), out-of-scope domains (`evil.example`), cloud metadata IPs (`169.254.169.254`), and CLI flag injections (`--script=...`, `$(id)`) must fail closed.
-6. **Permanent Non-Mutation Locks in LAB Mode:**
+6. **Permanent Non-Mutation Locks (both service modes):**
    - `mergeAllowed: false`, `deployAllowed: false`, `autoApplyAllowed: false`, `policyMutationAllowed: false`, `gateMutationAllowed: false`, and `externalExecution: false` must remain locked to `false`.
    - Do not modify the canonical vulnerable routes in `apps/lab-app/src/routes/{search,diagnostics,reports}.ts` outside isolated ephemeral test sandboxes.
 7. **Human Approval Gate for Public Push & Deploy:**
    - Never autonomously push commits to `https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026` or deploy public endpoints without explicit human review of [`PROVENANCE.md`](PROVENANCE.md) and [`docs/SUBMISSION_PACK.md`](docs/SUBMISSION_PACK.md).
+8. **Service Modes (`LAB` and `PRODUCTION`):**
+   - `LAB` is the default and the only mode of the anonymous public demo. It analyzes allowlisted synthetic fixtures, keeps analyses in memory, uses the simulated advisory judge and never contacts an external service, whatever credentials are present in the environment.
+   - `PRODUCTION` (`SERVICE_MODE=production`) must refuse to start without durable storage (`SERVICE_DATA_DIR`) and customer credentials (managed keys or OAuth). It has no anonymous MCP path: a request without a credential gets `401`. Usage and the audit trail are durable.
+   - Customer data enters only as a graph the customer submits (`security.chainbreak.analyze_graph`). The server never connects to customer systems and never holds a customer's source-control token: `externalExecution` stays `false` in both modes. The schema literal `mode: 'LAB'` remains in analysis payloads; customer analyses are identified by `dataSource: 'CUSTOMER_GRAPH'`.
+   - Three things may leave a `PRODUCTION` server, each gated and each fail-closed: (a) a secret-scrubbed summary to the advisory provider, only when the provider key is configured **and** the calling key holds `security:judge`; (b) an approval email to the approver registered for that customer; (c) a Linear issue or a Slack alert in the customer's own workspace, only after that approver decides on the emailed single-use link. An AI client can propose a delivery; it must never receive the approval link or be able to approve.
+   - Deliveries never close issues. No approval, in any mode, unlocks merge, deploy, auto-apply, or policy and gate mutation.
+   - A configuration that enables one of these features by halves (a secret without its companion settings) must refuse to start instead of running degraded.
+   - `productionTested` stays `false` and public copy must say so until a feature has been exercised against the real external service. Tests with simulated providers do not change it.
 
 ---
 

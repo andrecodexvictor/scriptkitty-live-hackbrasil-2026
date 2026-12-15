@@ -49,7 +49,7 @@ const T = {
 
 const NAV_KEYS = ['how', 'connect', 'security', 'gate', 'evidence', 'pricing'];
 const FOOTER_PRODUCT = ['how', 'connect', 'gate', 'pricing'];
-const FOOTER_TRUST = ['security', 'evidence', 'challenge'];
+const FOOTER_TRUST = ['security', 'evidence', 'challenge', 'terms', 'privacy'];
 
 const page = (key: string) => SITE_PAGES.find((p) => p.key === key)!;
 const ext = 'rel="noopener noreferrer"';

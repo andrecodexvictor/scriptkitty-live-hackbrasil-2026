@@ -517,3 +517,132 @@ test('the customer area shows usage and lets a signed-in member manage keys and 
   t.after(lab.close);
   assert.doesNotMatch(await (await fetch(client(lab.port).origin + '/conta')).text(), /Enviar link de acesso/);
 });
+
+test('a visitor subscribes on the site, pays through Asaas, and loses access only after the grace period', async (t) => {
+  const WEBHOOK_TOKEN = 'asaas-webhook-token-used-only-in-tests-0001';
+  const emails = [];
+  const asaas = { calls: [], payments: new Map(), deleted: [] };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const deliveryFetch = async (url, init) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === 'api.resend.com') { emails.push(JSON.parse(init.body)); return json({ id: 'email_1' }); }
+    assert.equal(hostname, 'api-sandbox.asaas.com');
+    asaas.calls.push(`${init.method} ${pathname}`);
+    if (pathname === '/v3/customers') return json({ id: 'cus_000000000001' });
+    if (pathname === '/v3/subscriptions') return json({ id: 'sub_TEST0001' });
+    if (init.method === 'DELETE') { asaas.deleted.push(pathname); return json({ deleted: true }); }
+    const payment = asaas.payments.get(pathname.split('/').pop());
+    return payment ? json(payment) : json({}, 404);
+  };
+  const billingEnv = {
+    PORTAL_SECRET: 'portal-test-secret-with-at-least-32-characters',
+    PUBLIC_BASE_URL: 'https://kitty.example.com',
+    RESEND_API_KEY: 're_test_key_used_only_in_tests',
+    RESEND_FROM: 'ScriptKitty <conta@example.com>',
+    ASAAS_API_KEY: '$aact_hmlg_key_used_only_in_tests',
+    ASAAS_WEBHOOK_TOKEN: WEBHOOK_TOKEN,
+  };
+  const { env } = environment(t);
+  await assert.rejects(startPublicDemo({ ...env, ...billingEnv, PORTAL_SECRET: '' }, { deliveryFetch }), /área do cliente/);
+  await assert.rejects(startPublicDemo({ ...env, ...billingEnv, ASAAS_WEBHOOK_TOKEN: 'short' }, { deliveryFetch }), /ASAAS_WEBHOOK_TOKEN/);
+  await assert.rejects(startPublicDemo({ ...env, ...billingEnv, ASAAS_ENV: 'live' }, { deliveryFetch }), /ASAAS_ENV/);
+  // A sandbox key never starts a server that would charge real money.
+  await assert.rejects(startPublicDemo({ ...env, ...billingEnv, ASAAS_ENV: 'production' }, { deliveryFetch }), /production/);
+
+  const demo = await startPublicDemo({ ...env, ...billingEnv }, { deliveryFetch });
+  t.after(demo.close);
+  const api = client(demo.port);
+  const form = (route, fields, cookie) => fetch(api.origin + route, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}) },
+    body: new URLSearchParams(fields).toString(),
+  });
+  const hook = (body, token = WEBHOOK_TOKEN) => fetch(api.origin + '/api/billing/asaas', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'asaas-access-token': token } : {}) }, body: JSON.stringify(body),
+  });
+
+  const signup = await fetch(api.origin + '/assinar?plano=business&ciclo=anual');
+  const signupHtml = await signup.text();
+  assert.equal(signup.headers.get('cache-control'), 'no-store');
+  assert.match(signupHtml, /Ambiente de testes/);
+  assert.match(signupHtml, /value="business" checked/);
+  assert.match(signupHtml, /value="anual" checked/);
+  assert.doesNotMatch(signupHtml, /<script|cart[aã]o"|name="card/i);
+
+  const fields = { plano: 'team', ciclo: 'mensal', empresa: 'Acme Pagamentos', documento: '11.222.333/0001-81', email: 'ana@acme.example', termos: 'sim' };
+  assert.equal((await form('/assinar', { ...fields, documento: '11.222.333/0001-80' })).status, 400);
+  assert.equal((await form('/assinar', { ...fields, termos: '' })).status, 400);
+  assert.equal(emails.length, 0);
+  assert.equal((await form('/assinar', fields)).status, 200);
+  const confirm = /https:\/\/kitty\.example\.com(\/assinar\/confirmar\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{43})/.exec(emails.at(-1).text)[1];
+
+  // Opening the link creates nothing; only the button does, once.
+  const preview = await (await fetch(api.origin + confirm)).text();
+  assert.match(preview, /R\$ 490,00 por mês/);
+  assert.match(preview, /7 dias, sem cobrança/);
+  assert.deepEqual(asaas.calls, []);
+  assert.equal((await (await api.admin('/overview')).json()).connections.length, 0);
+  assert.equal((await form(confirm, {})).status, 200);
+  assert.equal((await form(confirm, {})).status, 404);
+  assert.deepEqual(asaas.calls, ['POST /v3/customers', 'POST /v3/subscriptions']);
+
+  let overview = await (await api.admin('/overview')).json();
+  assert.equal(overview.billingEnabled, true);
+  const [connection] = overview.connections;
+  assert.equal(connection.planId, 'team');
+  assert.equal(connection.billing.status, 'TRIAL');
+  assert.deepEqual(connection.members, ['ana@acme.example']);
+  const tenantId = connection.tenantId;
+
+  // The new customer signs in with the link sent after the account was created and makes a key.
+  const login = /https:\/\/kitty\.example\.com(\/conta\/entrar\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{43})/.exec(emails.at(-1).text)[1];
+  const cookie = (await form(login, {})).headers.get('set-cookie').split(';')[0];
+  const page = async () => (await fetch(api.origin + '/conta', { headers: { Cookie: cookie } })).text();
+  let html = await page();
+  assert.match(html, /Em período de teste/);
+  const csrf = /name="csrf" value="([^"]+)"/.exec(html)[1];
+  const created = await (await form('/conta/chaves', { csrf, name: 'Agente', durationMinutes: '1440', scopes: 'security:status' }, cookie)).text();
+  const token = /<pre>([^<]+)<\/pre>/.exec(created)[1];
+  const works = async () => (await api.rpc('/mcp', 'tools/list', {}, { Authorization: `Bearer ${token}` })).status;
+  assert.equal(await works(), 200);
+
+  // Webhooks need the configured token, and the payment is read back from Asaas.
+  assert.equal((await hook({ id: 'evt_1', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_0001' } }, 'wrong-token')).status, 401);
+  assert.equal((await hook({ id: 'evt_1', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_0001' } }, '')).status, 401);
+  assert.equal((await hook({ event: 'PAYMENT_RECEIVED' })).status, 400);
+  assert.equal((await hook({ id: 'evt_1', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_0001' } })).status, 500);
+  asaas.payments.set('pay_0001', { id: 'pay_0001', subscription: 'sub_TEST0001', status: 'PENDING', dueDate: '2026-01-10', invoiceUrl: 'https://sandbox.asaas.com/i/0001' });
+  assert.deepEqual(await (await hook({ id: 'evt_1', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_0001', status: 'RECEIVED' } })).json(), { received: true, outcome: 'applied' });
+  html = await page();
+  assert.match(html, /Em período de teste/);
+  assert.match(html, /href="https:\/\/sandbox\.asaas\.com\/i\/0001"/);
+
+  // Overdue long ago: the next event suspends access. Paying restores it.
+  asaas.payments.get('pay_0001').status = 'OVERDUE';
+  await hook({ id: 'evt_2', event: 'PAYMENT_OVERDUE', payment: { id: 'pay_0001' } });
+  assert.equal(await works(), 401);
+  assert.match(await page(), /Suspensa por falta de pagamento/);
+  asaas.payments.get('pay_0001').status = 'RECEIVED';
+  assert.deepEqual(await (await hook({ id: 'evt_2', event: 'PAYMENT_OVERDUE', payment: { id: 'pay_0001' } })).json(), { received: true, outcome: 'duplicate' });
+  await hook({ id: 'evt_3', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_0001' } });
+  assert.equal(await works(), 200);
+  assert.match(await page(), /Em dia/);
+
+  // The customer cancels: the Asaas subscription is removed and access ends.
+  assert.equal((await form('/conta/assinatura/cancelar', { csrf }, cookie)).status, 400);
+  assert.equal((await form('/conta/assinatura/cancelar', { confirmar: 'sim' }, cookie)).status, 403);
+  assert.equal((await form('/conta/assinatura/cancelar', { csrf, confirmar: 'sim' }, cookie)).status, 303);
+  assert.deepEqual(asaas.deleted, ['/v3/subscriptions/sub_TEST0001']);
+  assert.equal(await works(), 401);
+  assert.match(await page(), /Cancelada/);
+  overview = await (await api.admin('/overview')).json();
+  assert.equal(overview.connections[0].billing.status, 'CANCELLED');
+  const audit = (await (await api.admin(`/audit?tenantId=${tenantId}`)).json()).entries.map((entry) => entry.capabilityId);
+  for (const action of ['billing.subscription.created', 'billing.access.suspended', 'billing.subscription.cancelled']) assert.equal(audit.includes(action), true, action);
+
+  // Without Asaas configured there is no checkout and no webhook.
+  const plain = await startPublicDemo({ ...environment(t).env }, { deliveryFetch });
+  t.after(plain.close);
+  assert.doesNotMatch(await (await fetch(client(plain.port).origin + '/assinar')).text(), /name="documento"/);
+  assert.equal((await fetch(client(plain.port).origin + '/api/billing/asaas', { method: 'POST', headers: { 'asaas-access-token': WEBHOOK_TOKEN } })).status, 404);
+});

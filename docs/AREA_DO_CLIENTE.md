@@ -9,11 +9,12 @@ A demonstração pública (`lab`) não tem área do cliente.
 - **Consumo do mês:** unidades usadas e restantes do plano, e as 20 chamadas mais recentes (quando, qual ferramenta, resultado e custo).
 - **Chaves de acesso:** cria chaves para ligar assistentes de IA ao servidor, escolhendo validade e permissões, e revoga as que não usa mais. A chave aparece uma única vez, na criação. Cada empresa pode ter até 10 chaves ativas.
 - **Linear e Slack:** cadastra o e-mail de quem aprova as entregas, a chave e o ID do time do Linear, e o token e o ID do canal do Slack. As credenciais ficam cifradas e não são exibidas de novo. Veja [entregas com aprovação](ENTREGAS_COM_APROVACAO.md).
+- **Assinatura:** quando a empresa assinou pelo site, vê a situação, o próximo vencimento e o link da fatura no Asaas, e pode cancelar. Veja [cobrança pelo Asaas](COBRANCA_ASAAS.md).
 - **Pessoas com acesso:** vê quem mais da empresa pode entrar.
 
 ## Como a pessoa entra
 
-1. O operador cadastra o e-mail dela no painel admin, na seção "Área do cliente".
+1. O operador cadastra o e-mail dela no painel admin, na seção "Área do cliente". Quem assina pelo site já entra com o e-mail do cadastro.
 2. Em `/conta`, ela informa o e-mail e recebe um link.
 3. O link vale 15 minutos e só pode ser usado uma vez. Abrir o link não abre a sessão; só o botão "Entrar" abre. Assim, leitores de e-mail que abrem links sozinhos não gastam o link.
 4. A sessão dura 12 horas naquele navegador.

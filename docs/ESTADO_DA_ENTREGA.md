@@ -42,7 +42,7 @@ Na branch integrada, em 12/12, no macOS com Node 22:
 - Terminar a vitrine para leigos, a seção de planos e as páginas para robôs.
 - Configurar um provedor de login para o MCP remoto.
 - Decidir o serviço autorizado de envio para Linear, Slack e e-mail fora do LAB.
-- Persistir os contadores de uso e integrar a cobrança (Stripe e Asaas).
+- Validar a cobrança pelo Asaas no ambiente de testes dele (hoje testada só com simulação).
 - Ter o PDF com os critérios da final e conferir a página `/desafio`.
 
 ## Reprodução

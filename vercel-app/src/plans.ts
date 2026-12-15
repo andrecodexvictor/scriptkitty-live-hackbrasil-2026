@@ -10,16 +10,15 @@ export type PlanLang = 'pt' | 'en';
 export const REPO_URL = 'https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026';
 
 /**
- * Destino dos botões "Testar 14 dias" e "Falar com vendas".
- * O checkout ainda não existe. TROCAR por um formulário ou e-mail comercial
- * antes de divulgar a página.
+ * Destino do botão "Falar com vendas" e do contato da página de assinatura.
+ * TROCAR por um formulário ou e-mail comercial antes de divulgar a página.
  */
 export const CONTACT_URL = 'https://github.com/andrecodexvictor/scriptkitty-live-hackbrasil-2026/issues/new';
 
 /** Meses pagos no plano anual (2 meses grátis). */
 export const ANNUAL_PAID_MONTHS = 10;
-/** Dias de teste sem cartão no plano Time. */
-export const TRIAL_DAYS = 14;
+/** Dias de teste sem cartão, por plano. Iguais aos do servidor (packages/security-actions/src/billing.ts). */
+export const TRIAL_DAYS = { team: 7, business: 14 };
 
 export interface PlanCopy {
   name: string;
@@ -42,7 +41,8 @@ export interface Plan {
   monthlyUsd: number | null;
   /** Valor mínimo em reais para planos sob contrato. */
   fromBrl?: number;
-  ctaHref: 'repo' | 'contact';
+  /** `subscribe` abre a página de assinatura; no servidor com cobrança ligada, ela é o cadastro. */
+  ctaHref: 'repo' | 'contact' | 'subscribe';
   copy: Record<PlanLang, PlanCopy>;
 }
 
@@ -88,7 +88,7 @@ export const PLANS: Plan[] = [
     recommended: true,
     monthlyBrl: 490,
     monthlyUsd: 99,
-    ctaHref: 'contact',
+    ctaHref: 'subscribe',
     copy: {
       pt: {
         name: 'Time',
@@ -105,9 +105,9 @@ export const PLANS: Plan[] = [
           '2.000 análises por mês',
           'Histórico de 90 dias',
         ],
-        cta: `Testar ${TRIAL_DAYS} dias`,
+        cta: `Testar ${TRIAL_DAYS.team} dias`,
         badge: 'Recomendado',
-        note: `${TRIAL_DAYS} dias grátis, sem cartão de crédito.`,
+        note: `${TRIAL_DAYS.team} dias grátis, sem cartão de crédito.`,
       },
       en: {
         name: 'Team',
@@ -124,9 +124,9 @@ export const PLANS: Plan[] = [
           '2,000 checks per month',
           '90 days of history',
         ],
-        cta: `Try ${TRIAL_DAYS} days free`,
+        cta: `Try ${TRIAL_DAYS.team} days free`,
         badge: 'Recommended',
-        note: `${TRIAL_DAYS}-day free trial, no credit card.`,
+        note: `${TRIAL_DAYS.team}-day free trial, no credit card.`,
       },
     },
   },
@@ -135,7 +135,7 @@ export const PLANS: Plan[] = [
     recommended: false,
     monthlyBrl: 1990,
     monthlyUsd: 399,
-    ctaHref: 'contact',
+    ctaHref: 'subscribe',
     copy: {
       pt: {
         name: 'Empresa',
@@ -151,7 +151,8 @@ export const PLANS: Plan[] = [
           '1 ano de histórico',
           'Suporte em horário comercial',
         ],
-        cta: 'Falar com vendas',
+        cta: `Testar ${TRIAL_DAYS.business} dias`,
+        note: `${TRIAL_DAYS.business} dias grátis, sem cartão de crédito.`,
       },
       en: {
         name: 'Business',
@@ -167,7 +168,8 @@ export const PLANS: Plan[] = [
           '1 year of history',
           'Business-hours support',
         ],
-        cta: 'Talk to sales',
+        cta: `Try ${TRIAL_DAYS.business} days free`,
+        note: `${TRIAL_DAYS.business}-day free trial, no credit card.`,
       },
     },
   },
@@ -236,7 +238,8 @@ export const PLANS_COPY: Record<
 const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function planHref(plan: Plan): string {
+export function planHref(plan: Plan, lang: PlanLang = 'pt'): string {
+  if (plan.ctaHref === 'subscribe') return lang === 'pt' ? `/assinar/?plano=${plan.id}` : '/en/subscribe/';
   return plan.ctaHref === 'repo' ? REPO_URL : CONTACT_URL;
 }
 
@@ -254,7 +257,7 @@ export function renderPlanCards(lang: PlanLang, headingLevel: 'h3' | 'h2' = 'h3'
         <p class="plan-price"><span class="plan-amount">${escapeHtml(c.price)}</span> <span class="plan-period">${escapeHtml(c.period)}</span></p>
         ${c.annual ? `<p class="plan-annual">${escapeHtml(c.annual)}</p>` : ''}
         <ul class="plan-features">${c.features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
-        <a class="btn ${plan.recommended ? 'btn-primary' : 'btn-secondary'} plan-cta" href="${planHref(plan)}" rel="noopener noreferrer">${escapeHtml(c.cta)}</a>
+        <a class="btn ${plan.recommended ? 'btn-primary' : 'btn-secondary'} plan-cta" href="${planHref(plan, lang)}"${plan.ctaHref === 'subscribe' ? '' : ' rel="noopener noreferrer"'}>${escapeHtml(c.cta)}</a>
         ${c.note ? `<p class="plan-note">${escapeHtml(c.note)}</p>` : ''}
       </article>`;
   }).join('')}

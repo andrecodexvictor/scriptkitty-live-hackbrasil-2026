@@ -11,4 +11,7 @@ export const SITE_PAGES: { key: string; paths: { pt: string; en: string }; nav: 
   { key: 'evidence', paths: { pt: '/evidencias/', en: '/en/evidence/' }, nav: { pt: 'Evidências', en: 'Evidence' } },
   { key: 'connect', paths: { pt: '/conectar/', en: '/en/connect/' }, nav: { pt: 'Conectar', en: 'Connect' } },
   { key: 'challenge', paths: { pt: '/desafio/', en: '/en/challenge/' }, nav: { pt: 'Desafio', en: 'Challenge' } },
+  { key: 'subscribe', paths: { pt: '/assinar/', en: '/en/subscribe/' }, nav: { pt: 'Assinar', en: 'Subscribe' } },
+  { key: 'terms', paths: { pt: '/termos/', en: '/en/terms/' }, nav: { pt: 'Termos de uso', en: 'Terms of use' } },
+  { key: 'privacy', paths: { pt: '/privacidade/', en: '/en/privacy/' }, nav: { pt: 'Privacidade', en: 'Privacy' } },
 ];

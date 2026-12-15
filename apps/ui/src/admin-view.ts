@@ -51,6 +51,8 @@ function saveTheme(theme: string): void {
   }
 }
 
+const BILLING_LABEL = { TRIAL: 'Em teste', ACTIVE: 'Em dia', OVERDUE: 'Em atraso', SUSPENDED: 'Suspensa por atraso', CANCELLED: 'Cancelada' } as const;
+
 export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmount: () => void } {
   let authenticated = false;
   let busy = false;
@@ -216,7 +218,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
             </div>
             <div class="admin-table-wrap">
               <table class="admin-table admin-table--integrations">
-                <thead><tr><th>Cliente</th><th>E-mail com acesso</th><th><span class="sr-only">Ações</span></th></tr></thead>
+                <thead><tr><th>Cliente</th><th>E-mail com acesso</th><th>Assinatura</th><th><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody id="admin-members-body"></tbody>
               </table>
             </div>
@@ -399,10 +401,11 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
           <tr>
             <td><strong>${escapeHtml(connection.name)}</strong><span class="admin-cell-sub mono">${escapeHtml(connection.tenantId)}</span></td>
             <td>${escapeHtml(email)}</td>
+            <td>${connection.billing ? escapeHtml(BILLING_LABEL[connection.billing.status] + (connection.billing.environment === 'sandbox' ? ' (teste)' : '')) : 'Sem assinatura pelo site'}</td>
             <td class="admin-table-action"><button class="admin-button admin-button--small admin-button--danger" type="button" data-remove-member="${connection.id}" data-member-email="${escapeHtml(email)}">Remover</button></td>
           </tr>`));
       membersBody.innerHTML = rows.length === 0
-        ? '<tr><td colspan="3" class="admin-empty">Ninguém tem acesso à área do cliente ainda. Use o formulário ao lado.</td></tr>'
+        ? '<tr><td colspan="4" class="admin-empty">Ninguém tem acesso à área do cliente ainda. Use o formulário ao lado.</td></tr>'
         : rows.join('');
     }
     const memberSelect = get<HTMLSelectElement>('#admin-member-connection');

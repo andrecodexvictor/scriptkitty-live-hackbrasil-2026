@@ -12,6 +12,7 @@ import { accessControl, routeLimit } from './edge/access.mjs';
 import { createMcpAdminRouter } from './mcp-admin.mjs';
 import { createApprovalRouter } from './edge/approval-page.mjs';
 import { createPortalRouter } from './edge/portal-pages.mjs';
+import { createAsaasWebhookRouter, createSignupRouter } from './edge/billing-pages.mjs';
 import { rateLimit } from 'express-rate-limit';
 
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
@@ -71,6 +72,28 @@ export function buildAccountService(env, service, { fetchImpl, managedKeys } = {
     email: { apiKey: env.RESEND_API_KEY.trim(), from: env.RESEND_FROM.trim() },
     fetchImpl,
   });
+}
+
+// Self-service subscriptions billed through Asaas exist only in production, on top of the customer
+// area. The environment defaults to the Asaas sandbox: charging real money takes ASAAS_ENV=production.
+export function buildBillingService(env, service, { fetchImpl, accounts, store, plans } = {}) {
+  const apiKey = env.ASAAS_API_KEY?.trim();
+  if (!service.production || !apiKey) return undefined;
+  if (!accounts) throw new Error('ASAAS_API_KEY exige a área do cliente (PORTAL_SECRET)');
+  const webhookToken = env.ASAAS_WEBHOOK_TOKEN?.trim() ?? '';
+  if (webhookToken.length < 32 || /\s/.test(webhookToken)) throw new Error('ASAAS_WEBHOOK_TOKEN precisa ter pelo menos 32 caracteres, sem espaços');
+  if (webhookToken === apiKey) throw new Error('ASAAS_WEBHOOK_TOKEN não pode ser a chave da API');
+  const environment = env.ASAAS_ENV?.trim() || 'sandbox';
+  if (environment !== 'sandbox' && environment !== 'production') throw new Error('ASAAS_ENV deve ser sandbox ou production');
+  const billing = new securityActions.BillingService({
+    dbPath: path.join(service.dataDir, 'billing.sqlite'),
+    secret: env.PORTAL_SECRET.trim(),
+    publicBaseUrl: accounts.publicBaseUrl,
+    email: { apiKey: env.RESEND_API_KEY.trim(), from: env.RESEND_FROM.trim() },
+    asaas: new securityActions.AsaasClient({ apiKey, environment, fetchImpl }),
+    accounts, store, plans, fetchImpl,
+  });
+  return { billing, webhookToken, sandbox: environment === 'sandbox' };
 }
 
 // Deliveries to a customer's Linear or Slack exist only in production and only when every piece
@@ -445,7 +468,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
   app.use(accessControl(env, {
     machinePaths: ['/mcp', config.agentUrl, '/.well-known/oauth-protected-resource',
       '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'],
-    machinePathPrefixes: ['/api/admin', '/aprovar', '/conta'],
+    machinePathPrefixes: ['/api/admin', '/aprovar', '/conta', '/assinar', '/api/billing'],
   }));
 
   // RFC 9728 & RFC 8414 OAuth discovery for Remote MCP (Frente 7)
@@ -516,9 +539,51 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     }));
   }
   const accounts = buildAccountService(env, service, { fetchImpl: deliveryFetch, managedKeys: Boolean(accessStore) });
+  const customerEvent = (source) => ({ tenantId, action }) => recordAudit({
+    timestamp: new Date().toISOString(),
+    correlationId: randomBytes(8).toString('hex'),
+    capabilityId: action,
+    principalId: source,
+    tenantId,
+    source,
+    status: 'SUCCESS',
+    durationMs: 0,
+    costUnits: 0,
+  });
+  const charging = buildBillingService(env, service, { fetchImpl: deliveryFetch, accounts, store: accessStore, plans });
+  const billing = charging?.billing;
+  let billingSweep;
+  if (charging) {
+    // Faturas vencidas há mais de 7 dias suspendem o acesso; o pagamento reativa pelo webhook.
+    const sweep = () => {
+      for (const tenantId of billing.sweep()) customerEvent('billing')({ tenantId, action: 'billing.access.suspended' });
+    };
+    sweep();
+    billingSweep = setInterval(sweep, 3_600_000);
+    billingSweep.unref();
+    const fewPerOrigin = () => rateLimit({
+      windowMs: 15 * 60_000, limit: 10, legacyHeaders: false,
+      keyGenerator: (_req, res) => res.locals.visit.origin.key,
+      handler: (_req, res) => res.status(429).type('text').send('Muitos pedidos. Aguarde 15 minutos.\n'),
+    });
+    app.use('/assinar', createSignupRouter({
+      billing,
+      planCatalog: securityActions.PLAN_CATALOG,
+      trialDays: securityActions.TRIAL_DAYS,
+      priceBrl: securityActions.priceBrl,
+      sandbox: charging.sandbox,
+      requestLimit: routeLimit(),
+      signupLimit: fewPerOrigin(),
+      onEvent: customerEvent('signup'),
+    }));
+    app.use('/api/billing/asaas', createAsaasWebhookRouter({
+      billing, webhookToken: charging.webhookToken, requestLimit: routeLimit(), afterEvent: sweep,
+    }));
+  }
   if (accounts) {
     app.use('/conta', createPortalRouter({
       accounts,
+      billing,
       store: accessStore,
       plans,
       planCatalog: securityActions.PLAN_CATALOG,
@@ -532,20 +597,11 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
         handler: (_req, res) => res.status(429).type('text').send('Muitos pedidos de link. Aguarde 15 minutos.\n'),
       }),
       secureCookies: accounts.publicBaseUrl.startsWith('https://'),
-      onEvent: ({ tenantId, action }) => recordAudit({
-        timestamp: new Date().toISOString(),
-        correlationId: randomBytes(8).toString('hex'),
-        capabilityId: action,
-        principalId: 'customer-area',
-        tenantId,
-        source: 'customer-area',
-        status: 'SUCCESS',
-        durationMs: 0,
-        costUnits: 0,
-      }),
+      onEvent: customerEvent('customer-area'),
     }));
   }
   app.use('/api/admin', createMcpAdminRouter({
+    billing,
     accounts,
     AccountError: securityActions.AccountError,
     deliveries,
@@ -590,6 +646,8 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     await Promise.all([mcp?.close(), agents?.close()]);
     runtime.close();
     customerGraphs?.close();
+    clearInterval(billingSweep);
+    billing?.close();
     deliveries?.close();
     accounts?.close();
     serviceStore?.close();

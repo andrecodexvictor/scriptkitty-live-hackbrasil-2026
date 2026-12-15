@@ -115,6 +115,14 @@ Regras importantes:
 
 Nada é enviado ao Linear ou ao Slack de um cliente sem que a pessoa aprovadora dele decida pela página do e-mail. Fluxo, regras e limites em [`docs/ENTREGAS_COM_APROVACAO.md`](../ENTREGAS_COM_APROVACAO.md).
 
+### Área do cliente (opcional, só em `production`)
+
+| Variável | Valor | Observação |
+| --- | --- | --- |
+| `PORTAL_SECRET` | Segredo no Coolify, 32+ caracteres | Liga `/conta`. Usa também `PUBLIC_BASE_URL`, `RESEND_API_KEY` e `RESEND_FROM` |
+
+Em `/conta`, cada cliente vê o consumo do mês, cria e revoga chaves e cadastra o próprio Linear e Slack. A entrada é por link enviado ao e-mail cadastrado no painel admin. Detalhes em [`docs/AREA_DO_CLIENTE.md`](../AREA_DO_CLIENTE.md).
+
 ## 4. Verificação local
 
 Execute na raiz com Node 24 e as dependências do monorepo e da vitrine instaladas.

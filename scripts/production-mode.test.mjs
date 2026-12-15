@@ -382,3 +382,138 @@ test('a delivery to the customer\'s Linear and Slack happens only after the appr
   assert.equal(tools.some((tool) => tool.name.includes('deliveries')), false);
   assert.notEqual((await fetch(labApi.origin + link)).status, 200);
 });
+
+test('the customer area shows usage and lets a signed-in member manage keys and Linear/Slack for their own company only', async (t) => {
+  const LINEAR_KEY = 'lin_api_test_key_used_only_in_tests_000000';
+  const emails = [];
+  const deliveryFetch = async (url, init) => {
+    if (new URL(url).hostname === 'api.resend.com') emails.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ id: 'email_1', ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const portalEnv = {
+    PORTAL_SECRET: 'portal-test-secret-with-at-least-32-characters',
+    INTEGRATIONS_SECRET: 'integrations-test-secret-with-at-least-32-characters',
+    PUBLIC_BASE_URL: 'https://kitty.example.com',
+    RESEND_API_KEY: 're_test_key_used_only_in_tests',
+    RESEND_FROM: 'ScriptKitty <conta@example.com>',
+  };
+  const { env } = environment(t);
+  await assert.rejects(startPublicDemo({ ...env, PORTAL_SECRET: portalEnv.PORTAL_SECRET }), /PUBLIC_BASE_URL, RESEND_API_KEY, RESEND_FROM/);
+  await assert.rejects(startPublicDemo({ ...env, ...portalEnv, PORTAL_SECRET: 'short' }), /PORTAL_SECRET/);
+
+  const demo = await startPublicDemo({ ...env, ...portalEnv }, { deliveryFetch });
+  t.after(demo.close);
+  const api = client(demo.port);
+  const connect = async (name, tenantId, email) => {
+    const { connection } = await (await api.admin('/connections', { method: 'POST', body: { name, tenantId, planId: 'team' } })).json();
+    assert.equal((await api.admin(`/connections/${connection.id}/members`, { method: 'POST', body: { email } })).status, 201);
+    return connection;
+  };
+  const acme = await connect('Acme Pagamentos', 'acme', 'ana@acme.example');
+  const globex = await connect('Globex', 'globex', 'gil@globex.example');
+  assert.equal((await api.admin(`/connections/${globex.id}/members`, { method: 'POST', body: { email: 'ana@acme.example' } })).status, 409);
+  const globexKey = (await (await api.admin(`/connections/${globex.id}/keys`, {
+    method: 'POST', body: { name: 'Globex', durationMinutes: 60 },
+  })).json()).key;
+  assert.match(await (await api.admin('/overview')).text(), /"customerAreaEnabled":true.*|ana@acme\.example/);
+
+  const form = (route, fields, cookie, headers = {}) => fetch(api.origin + route, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}), ...headers },
+    body: new URLSearchParams(fields).toString(),
+  });
+  const signIn = async (email) => {
+    await form('/conta/entrar', { email });
+    const route = /https:\/\/kitty\.example\.com(\/conta\/entrar\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{43})/.exec(emails.at(-1).text)[1];
+    // Opening the link signs nobody in; only the form does, once.
+    const opened = await fetch(api.origin + route);
+    assert.equal(opened.status, 200);
+    assert.equal(opened.headers.get('set-cookie'), null);
+    const entered = await form(route, {});
+    assert.equal(entered.status, 303);
+    const setCookie = entered.headers.get('set-cookie');
+    assert.match(setCookie, /HttpOnly/);
+    assert.match(setCookie, /Secure/);
+    assert.match(setCookie, /SameSite=Lax/);
+    assert.equal((await form(route, {})).status, 404);
+    return setCookie.split(';')[0];
+  };
+  const page = async (cookie) => (await fetch(api.origin + '/conta', { headers: cookie ? { Cookie: cookie } : {} })).text();
+  const csrfOf = (html) => /name="csrf" value="([^"]+)"/.exec(html)[1];
+
+  // No session: a sign-in form, and the same answer for a stranger's email.
+  const anonymous = await fetch(api.origin + '/conta');
+  assert.equal(anonymous.headers.get('cache-control'), 'no-store');
+  assert.match(await anonymous.text(), /Enviar link de acesso/);
+  const stranger = await form('/conta/entrar', { email: 'stranger@elsewhere.example' });
+  assert.equal(stranger.status, 200);
+  assert.equal(emails.length, 0);
+  assert.equal((await form('/conta/chaves', { name: 'x', durationMinutes: '1440' })).status, 401);
+
+  const cookie = await signIn('ana@acme.example');
+  let html = await page(cookie);
+  assert.match(html, /Acme Pagamentos/);
+  assert.match(html, /Plano Time/);
+  assert.match(html, /de 20\.000 unidades/);
+  assert.doesNotMatch(html, /Globex|gil@globex|<script/);
+  const csrf = csrfOf(html);
+
+  // Forms need the session's own value and cannot come from another site.
+  assert.equal((await form('/conta/chaves', { name: 'Agente', durationMinutes: '1440', scopes: 'security:analyze' }, cookie)).status, 403);
+  assert.equal((await form('/conta/chaves', { csrf, name: 'Agente', durationMinutes: '1440' }, cookie, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await form('/conta/chaves', { csrf, name: 'Agente', durationMinutes: '7' }, cookie)).status, 400);
+
+  const body = new URLSearchParams({ csrf, name: 'Agente', durationMinutes: '1440' });
+  for (const scope of ['security:analyze', 'security:read']) body.append('scopes', scope);
+  const created = await fetch(api.origin + '/conta/chaves', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie }, body: body.toString(),
+  });
+  assert.equal(created.status, 200);
+  const token = /<pre>([^<]+)<\/pre>/.exec(await created.text())[1];
+  const analyzed = await (await api.rpc('/mcp', 'tools/call',
+    { name: 'security.chainbreak.analyze', arguments: { fixtureId: 'payments-lab/unsafe-rollout' } }, { Authorization: `Bearer ${token}` })).json();
+  assert.notEqual(analyzed.result.isError, true);
+
+  html = await page(cookie);
+  assert.match(html, /<p class="figure">10 /);
+  assert.match(html, /security\.chainbreak\.analyze/);
+  assert.equal(html.includes(token), false);
+
+  // Another company's key cannot be revoked from here.
+  assert.equal((await form(`/conta/chaves/${globexKey.id}/revogar`, { csrf }, cookie)).status, 404);
+  assert.equal((await (await api.admin('/overview')).json()).keys.find((key) => key.id === globexKey.id).status, 'active');
+
+  // The member registers the company's own Linear credentials; they never come back.
+  assert.equal((await form('/conta/destinos', { csrf, approverEmail: 'ana@acme.example', linearApiKey: LINEAR_KEY }, cookie)).status, 400);
+  const saved = await form('/conta/destinos', {
+    csrf, approverEmail: 'ana@acme.example', linearApiKey: LINEAR_KEY, linearTeamId: '11111111-2222-4333-8444-555555555555',
+  }, cookie);
+  assert.equal(saved.status, 303);
+  html = await page(cookie);
+  assert.match(html, /11111111-2222-4333-8444-555555555555/);
+  assert.doesNotMatch(html, /lin_api/);
+  const overview = await (await api.admin('/overview')).json();
+  assert.equal(overview.connections.find((item) => item.id === acme.id).integrations.linear.configured, true);
+  assert.equal(overview.connections.find((item) => item.id === globex.id).integrations, null);
+
+  // Revoking the key stops it at once.
+  const ownKey = overview.keys.find((key) => key.connectionId === acme.id);
+  assert.equal((await form(`/conta/chaves/${ownKey.id}/revogar`, { csrf }, cookie)).status, 303);
+  assert.equal((await api.rpc('/mcp', 'tools/list', {}, { Authorization: `Bearer ${token}` })).status, 401);
+  const audit = (await (await api.admin('/audit?tenantId=acme')).json()).entries.map((entry) => entry.capabilityId);
+  for (const action of ['portal.key.created', 'portal.key.revoked', 'portal.integrations.saved']) assert.equal(audit.includes(action), true, action);
+
+  // Signing out ends the session; removing the member ends every session of theirs.
+  assert.equal((await form('/conta/sair', { csrf }, cookie)).status, 303);
+  assert.match(await page(cookie), /Enviar link de acesso/);
+  emails.length = 0;
+  const again = await signIn('ana@acme.example');
+  assert.match(await page(again), /Acme Pagamentos/);
+  await api.admin(`/connections/${acme.id}/members`, { method: 'DELETE', body: { email: 'ana@acme.example' } });
+  assert.match(await page(again), /Enviar link de acesso/);
+
+  // The LAB demo has no customer area.
+  const lab = await startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe', ...portalEnv }, { deliveryFetch });
+  t.after(lab.close);
+  assert.doesNotMatch(await (await fetch(client(lab.port).origin + '/conta')).text(), /Enviar link de acesso/);
+});

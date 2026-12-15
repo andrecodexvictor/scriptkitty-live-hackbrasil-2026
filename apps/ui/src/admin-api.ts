@@ -13,6 +13,8 @@ export interface McpConnection {
   keyCount: number;
   /** Null when deliveries are off on this server or nothing is registered for this customer. */
   integrations?: McpIntegrations | null;
+  /** E-mails that may sign in to this customer's area. */
+  members?: string[];
 }
 
 /** What the server tells about a customer's Linear and Slack. Credentials are never returned. */
@@ -51,6 +53,7 @@ export interface McpAdminOverview {
   connections: McpConnection[];
   keys: McpAccessKey[];
   deliveriesEnabled?: boolean;
+  customerAreaEnabled?: boolean;
   /** LAB: public demo with synthetic data. PRODUCTION: authenticated customers. */
   serviceMode?: 'LAB' | 'PRODUCTION';
 }
@@ -142,6 +145,14 @@ export class McpAdminApi {
 
   async removeIntegrations(connectionId: string): Promise<void> {
     await this.request(`/connections/${encodeURIComponent(connectionId)}/integrations`, { method: 'DELETE' });
+  }
+
+  async addMember(connectionId: string, email: string): Promise<void> {
+    await this.request(`/connections/${encodeURIComponent(connectionId)}/members`, { method: 'POST', body: { email } });
+  }
+
+  async removeMember(connectionId: string, email: string): Promise<void> {
+    await this.request(`/connections/${encodeURIComponent(connectionId)}/members`, { method: 'DELETE', body: { email } });
   }
 
   async revokeKey(id: string): Promise<McpAccessKey> {

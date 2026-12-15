@@ -25,7 +25,9 @@ export async function hostedLab() {
   try {
     const cfg = await request('/api/demo-config');
     return (
-      cfg.publicDemo === true && cfg.mode === 'LAB' && cfg.mcpUrl === '/mcp' && cfg.deployAllowed === false
+      cfg.publicDemo === true && cfg.mode === 'LAB' && cfg.mcpUrl === '/mcp' && cfg.deployAllowed === false &&
+      // A company server has no anonymous access: the page keeps its recorded example there.
+      cfg.anonymousAccess !== false
     );
   } catch {
     return false;

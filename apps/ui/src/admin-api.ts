@@ -51,6 +51,8 @@ export interface McpAdminOverview {
   connections: McpConnection[];
   keys: McpAccessKey[];
   deliveriesEnabled?: boolean;
+  /** LAB: public demo with synthetic data. PRODUCTION: authenticated customers. */
+  serviceMode?: 'LAB' | 'PRODUCTION';
 }
 
 export interface CreatedMcpKey {

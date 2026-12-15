@@ -264,11 +264,23 @@ const SECURITY = {
       {
         cards: [
           { title: 'Você sempre aprova', text: 'O PatchCat nunca aplica correção, aprova mudança ou publica nada sozinho. Toda proposta espera uma pessoa.' },
-          { title: 'Modo laboratório', text: 'Hoje tudo roda com dados sintéticos. Nada toca contas, clientes ou sistemas reais.' },
+          { title: 'Demonstração em laboratório', text: 'A demonstração pública roda só com dados sintéticos. Nada toca contas, clientes ou sistemas reais.' },
           { title: 'Na dúvida, bloqueia', text: 'Se falta credencial, a origem é estranha ou a prova não fecha, a resposta é bloquear ou pedir revisão, nunca liberar.' },
           { title: 'Papéis separados', text: 'Quem encontra o problema, quem confere a correção e quem aprova são papéis diferentes. Ninguém se autoaprova.' },
           { title: 'Fica no seu computador', text: 'A versão gratuita escuta só no seu próprio computador (127.0.0.1), sem abrir porta para a internet.' },
           { title: 'Palavras honestas', text: 'O resultado diz "caminho encontrado no modelo", nunca "invasão confirmada". A IA só dá conselho, e a gravidade máxima nunca é decidida por ela sozinha.' },
+        ],
+      },
+      { h2: 'Uso em empresas', id: 'empresas' },
+      { p: 'Além da demonstração pública, o ScriptKitty tem um modo de serviço para empresas. Ele está em piloto: foi testado de ponta a ponta com serviços simulados, e cada integração real é validada com o cliente antes do uso.' },
+      {
+        ul: [
+          'Sem acesso anônimo: toda chamada precisa de uma chave emitida para a sua empresa, só com as permissões escolhidas para ela.',
+          'Você envia o mapa de acessos. O ScriptKitty analisa o que recebe e não se conecta aos seus sistemas.',
+          'Um conector de linha de comando, que você roda com o seu próprio token de leitura, monta esse mapa a partir de uma organização do GitHub. O token não chega ao nosso servidor.',
+          'A avaliação consultiva por IA externa só acontece para chaves com essa permissão e recebe um resumo sem segredos. Se o provedor falha, a resposta é revisão humana.',
+          'Tarefas no Linear e avisos no Slack só saem depois que uma pessoa da sua equipe aprova por um link enviado por e-mail. O assistente de IA não vê esse link.',
+          'Quem chamou o quê e como terminou fica registrado. Merge e deploy continuam bloqueados.',
         ],
       },
       { h2: 'O que o ScriptKitty não faz', id: 'limites' },
@@ -286,7 +298,7 @@ const SECURITY = {
         details: {
           summary: 'Detalhes técnicos',
           blocks: [
-            { p: 'Travas fixas em `false` no modo LAB: `mergeAllowed`, `deployAllowed`, `autoApplyAllowed`, `policyMutationAllowed`, `gateMutationAllowed` e `externalExecution`. `INCONCLUSIVE` nunca equivale a `PASS`.' },
+            { p: 'Travas fixas em `false` nos dois modos (LAB e production): `mergeAllowed`, `deployAllowed`, `autoApplyAllowed`, `policyMutationAllowed`, `gateMutationAllowed` e `externalExecution`. `INCONCLUSIVE` nunca equivale a `PASS`.' },
             { p: 'O MCP HTTP local exige Bearer (401 sem token), lista de origens permitidas (403) e isolamento por tenant derivado do servidor (`FORBIDDEN`). Separação tripartite de deveres: autoaprovação gera `E_SOD_SELF_CERTIFICATION`.' },
             { p: `Matriz de alegações: [CLAIMS_MATRIX.md](${BLOB}docs/CLAIMS_MATRIX.md) · [SECURITY_BOUNDARIES.md](${BLOB}docs/SECURITY_BOUNDARIES.md).` },
           ],
@@ -305,11 +317,23 @@ const SECURITY = {
       {
         cards: [
           { title: 'You always approve', text: 'PatchCat never applies a fix, approves a change or publishes anything on its own. Every proposal waits for a person.' },
-          { title: 'Lab mode', text: 'Today everything runs on synthetic data. Nothing touches real accounts, customers or systems.' },
+          { title: 'Demo in a lab', text: 'The public demo runs on synthetic data only. Nothing touches real accounts, customers or systems.' },
           { title: 'When in doubt, block', text: 'If a credential is missing, the origin is unknown or the proof does not hold, the answer is to block or ask for review, never to allow.' },
           { title: 'Separate roles', text: 'Whoever finds the problem, checks the fix and approves it are different roles. Nobody approves their own work.' },
           { title: 'Stays on your computer', text: 'The free version only listens on your own computer (127.0.0.1), with no port open to the internet.' },
           { title: 'Honest words', text: 'The result says "path found in the model", never "attack confirmed". AI only gives advice and never sets top severity alone.' },
+        ],
+      },
+      { h2: 'Use in companies', id: 'companies' },
+      { p: 'Besides the public demo, ScriptKitty has a service mode for companies. It is in pilot: it was tested end to end with simulated services, and each real integration is validated with the customer before use.' },
+      {
+        ul: [
+          'No anonymous access: every call needs a key issued for your company, with only the permissions chosen for it.',
+          'You send the access map. ScriptKitty analyzes what it receives and does not connect to your systems.',
+          'A command-line connector, which you run with your own read-only token, builds that map from a GitHub organization. The token never reaches our server.',
+          'Advisory review by an external AI only happens for keys with that permission and receives a summary without secrets. If the provider fails, the answer is human review.',
+          'Linear issues and Slack alerts are only sent after a person on your team approves from a link sent by email. The AI assistant never sees that link.',
+          'Who called what and how it ended is recorded. Merge and deploy stay locked.',
         ],
       },
       { h2: 'What ScriptKitty does not do', id: 'limits' },
@@ -327,7 +351,7 @@ const SECURITY = {
         details: {
           summary: 'Technical details',
           blocks: [
-            { p: 'Locked to `false` in LAB mode: `mergeAllowed`, `deployAllowed`, `autoApplyAllowed`, `policyMutationAllowed`, `gateMutationAllowed` and `externalExecution`. `INCONCLUSIVE` never equals `PASS`.' },
+            { p: 'Locked to `false` in both modes (LAB and production): `mergeAllowed`, `deployAllowed`, `autoApplyAllowed`, `policyMutationAllowed`, `gateMutationAllowed` and `externalExecution`. `INCONCLUSIVE` never equals `PASS`.' },
             { p: 'The local MCP HTTP server requires Bearer auth (401 without token), an origin allowlist (403) and server-derived tenant isolation (`FORBIDDEN`). Tri-party separation of duties: self-approval yields `E_SOD_SELF_CERTIFICATION`.' },
             { p: `Claims matrix: [CLAIMS_MATRIX.md](${BLOB}docs/CLAIMS_MATRIX.md) · [SECURITY_BOUNDARIES.md](${BLOB}docs/SECURITY_BOUNDARIES.md).` },
           ],

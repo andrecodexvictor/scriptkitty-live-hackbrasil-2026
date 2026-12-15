@@ -111,7 +111,7 @@ const COPY: Record<
       'Every finding passes through explicit graph proof, minimal-diff synthesis, and independent separation of duties.',
     trustHeading: 'Trust and execution boundaries',
     trustLead:
-      'ScriptKitty Live runs strictly in LAB mode with non-mutation locks and fail-closed defaults for all unconfigured external providers.',
+      'This public demo runs in LAB mode on synthetic data. In every mode, merge and deploy stay locked and unconfigured external providers fail closed.',
     statusHeading: 'Honest prototype maturity status',
     faqHeading: 'Frequently asked questions',
     footerText: 'ScriptKitty Live & PatchCat · MIT License · Synthetic lab data',
@@ -157,7 +157,7 @@ const COPY: Record<
       'Cada achado passa por prova explícita em grafo, síntese de diff mínimo e separação independente de deveres.',
     trustHeading: 'Limites de confiança e execução',
     trustLead:
-      'ScriptKitty Live opera estritamente em modo LAB com travas permanentes de não-mutação e falha fechada para provedores externos não configurados.',
+      'Esta demonstração pública roda em modo LAB, com dados sintéticos. Em qualquer modo, merge e deploy ficam bloqueados e provedores externos não configurados falham fechados.',
     statusHeading: 'Status honesto de maturidade do protótipo',
     faqHeading: 'Perguntas frequentes',
     footerText: 'ScriptKitty Live & PatchCat · Licença MIT · Dados sintéticos de laboratório',

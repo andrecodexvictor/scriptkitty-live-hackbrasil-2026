@@ -42,7 +42,7 @@ function bearer(req) {
  * Administration is disabled unless both an independent admin token and a configured access store
  * exist. Customer keys never grant access to these routes.
  */
-export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError }) {
+export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB' }) {
   const api = express.Router();
   api.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -74,13 +74,32 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
   api.get('/overview', (_req, res) => {
     res.json({
       mode: 'LAB',
+      serviceMode,
       productionTested: false,
       externalExecution: false,
       deployAllowed: false,
       mcpPath: '/mcp',
-      connections: store.listConnections(),
+      connections: store.listConnections().map((connection) => ({
+        ...connection,
+        usage: plans ? plans.usage(connection.tenantId) : null,
+      })),
       keys: store.listKeys(),
+      auditDurable: Boolean(serviceStore),
     });
+  });
+
+  // Who called what and how it ended. Never inputs, outputs or credentials.
+  api.get('/audit', (req, res) => {
+    if (!serviceStore) {
+      return res.status(503).json({ status: 'NOT_CONFIGURED', error: 'audit_not_configured', message: 'Configure SERVICE_DATA_DIR.' });
+    }
+    const tenantId = typeof req.query.tenantId === 'string' ? req.query.tenantId : undefined;
+    if (tenantId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(tenantId)) {
+      return res.status(400).json({ error: 'invalid_request' });
+    }
+    const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) return res.status(400).json({ error: 'invalid_request' });
+    res.json({ entries: serviceStore.listAudit({ tenantId, limit }) });
   });
 
   api.post('/connections', (req, res, next) => {
@@ -110,6 +129,7 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
         connectionId: req.params.id,
         name: req.body?.name,
         durationMinutes: req.body?.durationMinutes,
+        scopes: req.body?.scopes,
       });
       res.set('Cache-Control', 'no-store').status(201).json({
         ...created,

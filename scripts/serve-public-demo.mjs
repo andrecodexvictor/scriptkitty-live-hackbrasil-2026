@@ -2,6 +2,7 @@ import { MockTypeSafeJevProvider } from '@script-kitty/jev-judge';
 import express from 'express';
 import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -24,6 +25,16 @@ const config = {
   mergeAllowed: false,
 };
 
+// SERVICE_MODE=lab (default): public demo, anonymous visitors use the synthetic tenant.
+// SERVICE_MODE=production: every MCP call needs a customer credential and records are kept on disk.
+export function serviceSettings(env = process.env) {
+  const mode = String(env.SERVICE_MODE ?? 'lab').trim().toLowerCase();
+  if (mode !== 'lab' && mode !== 'production') throw new Error('SERVICE_MODE must be "lab" or "production"');
+  const dataDir = env.SERVICE_DATA_DIR?.trim() ? path.resolve(env.SERVICE_DATA_DIR.trim()) : null;
+  if (mode === 'production' && !dataDir) throw new Error('SERVICE_MODE=production exige SERVICE_DATA_DIR');
+  return { production: mode === 'production', dataDir };
+}
+
 function parseOptionalHttpsUrl(raw, label, { allowLoopbackHttp = false } = {}) {
   const trimmed = String(raw ?? '').trim();
   if (!trimmed) return undefined;
@@ -42,7 +53,7 @@ function parseOptionalHttpsUrl(raw, label, { allowLoopbackHttp = false } = {}) {
   return trimmed;
 }
 
-export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp = false } = {}) {
+export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp = false, usageStore } = {}) {
   const auth = securityActions.oauthConfigFromEnv(env);
   if (!auth || !env.OAUTH_TENANT_PLANS?.trim()) return null;
   const assignments = JSON.parse(env.OAUTH_TENANT_PLANS);
@@ -51,7 +62,7 @@ export function buildOAuthMetadataConfig(env = process.env, { allowLoopbackHttp 
       Object.values(assignments).some(plan => typeof plan !== 'string'))
     throw new Error('Invalid OAUTH_TENANT_PLANS');
   // The anonymous LAB demo (payments-lab) is operator-owned: not charged, and still refused remote MCP.
-  const plans = new securityActions.PlanLedger({ assignments, unmeteredTenants: ['payments-lab'] });
+  const plans = new securityActions.PlanLedger({ assignments, unmeteredTenants: ['payments-lab'], usageStore });
   if (!Object.keys(assignments).some(id => plans.planFor(id).remoteMcp)) return null;
   const issuer = parseOptionalHttpsUrl(auth.issuer, 'OAUTH_ISSUER', { allowLoopbackHttp });
   const base = issuer.replace(/\/+$/, '');
@@ -192,7 +203,10 @@ function sameHost(req) {
   }
 }
 
-function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false, managedKeysConfigured = false } = {}) {
+function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, allowRemoteOAuth = false, managedKeysConfigured = false, requireCredential = false } = {}) {
+  const challenge = () => oauthConfig
+    ? securityActions.oauthChallengeHeader(`${oauthConfig.publicBaseUrl}/.well-known/oauth-protected-resource`)
+    : 'Bearer realm="ScriptKitty MCP"';
   const api = express.Router();
   const quota = new SessionQuota();
   const tokenOwner = (clientAuth) => {
@@ -201,6 +215,11 @@ function bridge(url, token, allowed, { oauthConfig = null, tokenLimiter = null, 
   };
   api.use((req, res, next) => {
     const clientAuth = req.get('authorization');
+    // Production: no anonymous path. The server-side boot token is never lent to a caller.
+    if (requireCredential && !clientAuth) {
+      res.locals.score?.(1);
+      return res.set('WWW-Authenticate', challenge()).set('Cache-Control', 'no-store').status(401).json({ error: 'unauthorized' });
+    }
     const isRemoteOAuth = Boolean(allowRemoteOAuth && (oauthConfig || managedKeysConfigured) && clientAuth);
     if (!isRemoteOAuth && (!sameHost(req) || req.get('sec-fetch-site') === 'cross-site')) {
       res.locals.score?.(2);
@@ -345,8 +364,19 @@ export async function startPublicDemo(env = process.env) {
   // `/healthz` is always exempt from the anti-scan gate.
   app.get('/healthz', (req, res) => res.type('text').send('ok\n'));
 
+  const service = serviceSettings(env);
+  const publicConfig = {
+    ...config,
+    serviceMode: service.production ? 'PRODUCTION' : 'LAB',
+    anonymousAccess: !service.production,
+  };
+  // Usage and audit survive restarts whenever a data directory is configured.
+  const serviceStore = service.dataDir
+    ? new securityActions.ServiceStore({ dbPath: path.join(service.dataDir, 'service.sqlite') })
+    : null;
   const oauthConfig = buildOAuthMetadataConfig(env, {
     allowLoopbackHttp: env.OAUTH_ALLOW_LOOPBACK_HTTP === 'true',
+    usageStore: serviceStore ?? undefined,
   });
   const maxRequests = Number(env.MCP_TOKEN_RATE_LIMIT ?? 60);
   if (!Number.isSafeInteger(maxRequests) || maxRequests < 1) throw new Error('Invalid MCP_TOKEN_RATE_LIMIT');
@@ -377,7 +407,7 @@ export async function startPublicDemo(env = process.env) {
   app.get('/.well-known/oauth-protected-resource/mcp', serveOAuthMeta('protected'));
   app.get('/.well-known/oauth-authorization-server', serveOAuthMeta('authorization'));
 
-  app.get('/api/demo-config', (req, res) => res.json(config));
+  app.get('/api/demo-config', (req, res) => res.json(publicConfig));
 
   const token = randomBytes(32).toString('hex');
   const accessDbPath = env.MCP_ACCESS_DB_PATH?.trim();
@@ -391,8 +421,12 @@ export async function startPublicDemo(env = process.env) {
   const accessStore = accessDbPath && accessHashSecret
     ? new securityActions.McpAccessStore({ dbPath: accessDbPath, hashSecret: accessHashSecret })
     : null;
+  if (service.production && !accessStore && !oauthConfig) {
+    serviceStore?.close();
+    throw new Error('SERVICE_MODE=production exige chaves gerenciadas (MCP_KEY_HASH_SECRET e MCP_ACCESS_DB_PATH) ou OAuth configurado');
+  }
   const plans = oauthConfig?.plans ?? (accessStore
-    ? new securityActions.PlanLedger({ unmeteredTenants: ['payments-lab'] })
+    ? new securityActions.PlanLedger({ unmeteredTenants: ['payments-lab'], usageStore: serviceStore ?? undefined })
     : undefined);
   if (accessStore && plans) accessStore.applyPlanAssignments(plans);
   app.use('/api/admin', createMcpAdminRouter({
@@ -401,12 +435,25 @@ export async function startPublicDemo(env = process.env) {
     plans,
     requestLimit: routeLimit(),
     McpAccessError: securityActions.McpAccessError,
+    serviceStore,
+    serviceMode: publicConfig.serviceMode,
   }));
   const runtime = createSecurityActionRuntime({
     publicDemo: true,
     jevProvider: new MockTypeSafeJevProvider(),
-    dbPath: ':memory:',
+    // The anonymous LAB demo keeps analyses in memory: visitors must not fill the disk.
+    dbPath: service.production ? path.join(service.dataDir, 'analyses.sqlite') : ':memory:',
     plans,
+    onAuditEvent: serviceStore
+      ? (entry) => {
+          if (entry.principalId === 'public-demo') return;
+          try {
+            serviceStore.appendAudit(entry);
+          } catch (error) {
+            console.error('audit_write_failed', error?.message ?? error);
+          }
+        }
+      : undefined,
   });
 
   let mcp, agents, server;
@@ -420,9 +467,10 @@ export async function startPublicDemo(env = process.env) {
     }
     await Promise.all([mcp?.close(), agents?.close()]);
     runtime.close();
+    serviceStore?.close();
   };
   try {
-    const staticTokens = {
+    const staticTokens = service.production ? {} : {
       [token]: {
         tenantId: 'payments-lab',
         principalId: 'public-demo',
@@ -463,18 +511,26 @@ export async function startPublicDemo(env = process.env) {
     const consoleCatalog = agentCatalog(runtime.engine, { portable: false });
     mcp = await startMcpHttpServer(consoleCatalog, mcpOptions);
     const catalog = agentCatalog(runtime.engine);
-    agents = await startMcpHttpServer(catalog, { ...options, port: 0 });
+    const agentOptions = { ...options, port: 0 };
+    if (service.production) {
+      delete agentOptions.tokens;
+      agentOptions.authenticateToken = mcpOptions.authenticateToken;
+      agentOptions.wwwAuthenticate = mcpOptions.wwwAuthenticate;
+    }
+    agents = await startMcpHttpServer(catalog, agentOptions);
     const allowedAgentTools = new Set(catalog.list().map((tool) => tool.id));
     const allowedMcpTools = new Set(consoleCatalog.list().map((tool) => tool.id));
-    app.use(config.agentUrl, bridge(agents.url, token, allowedAgentTools));
+    const remote = {
+      oauthConfig,
+      tokenLimiter,
+      allowRemoteOAuth: true,
+      managedKeysConfigured: Boolean(accessStore),
+      requireCredential: service.production,
+    };
+    app.use(config.agentUrl, bridge(agents.url, token, allowedAgentTools, service.production ? remote : {}));
     app.use(
       '/mcp',
-      bridge(mcp.url, token, allowedMcpTools, {
-        oauthConfig,
-        tokenLimiter,
-        allowRemoteOAuth: true,
-        managedKeysConfigured: Boolean(accessStore),
-      })
+      bridge(mcp.url, token, allowedMcpTools, remote)
     );
 
     app.get(/^\/admin$/, (req, res) => res.redirect(301, '/admin/'));
@@ -492,7 +548,7 @@ export async function startPublicDemo(env = process.env) {
     });
     server = app.listen(Number(env.PORT ?? 8080), env.HOST ?? '127.0.0.1');
     await once(server, 'listening');
-    return { port: server.address().port, close };
+    return { port: server.address().port, close, serviceMode: publicConfig.serviceMode };
   } catch (error) {
     await close();
     throw error;
@@ -501,6 +557,6 @@ export async function startPublicDemo(env = process.env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const demo = await startPublicDemo();
-  console.log('ScriptKitty Live LAB · port ' + demo.port);
+  console.log('ScriptKitty Live ' + demo.serviceMode + ' · port ' + demo.port);
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, demo.close);
 }

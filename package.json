@@ -23,7 +23,7 @@
     "demo:hub": "node scripts/demo-defense-hub.mjs",
     "test:cerberus": "node --test scripts/edge/*.test.mjs",
     "demo:public": "node scripts/serve-public-demo.mjs",
-    "test:public": "node --test scripts/public-demo.test.mjs scripts/web-mcp.test.mjs scripts/reader.test.mjs scripts/mcp-admin.test.mjs scripts/production-mode.test.mjs",
+    "test:public": "node --test scripts/public-demo.test.mjs scripts/web-mcp.test.mjs scripts/reader.test.mjs scripts/mcp-admin.test.mjs scripts/production-mode.test.mjs connectors/github/tests/connector.test.mjs connectors/github/tests/send.test.mjs",
     "audit:skills": "node --test scripts/skills.test.mjs",
     "audit:repo": "node scripts/repository-audit.mjs",
     "audit:local": "node scripts/audit-local.mjs"

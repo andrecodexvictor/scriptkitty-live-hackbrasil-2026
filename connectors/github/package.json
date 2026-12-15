@@ -1,0 +1,11 @@
+{
+  "name": "@script-kitty/github-connector",
+  "version": "0.1.0",
+  "description": "Reads GitHub organization permissions with a read-only token and builds a chainbreak.graph.v1 access graph. Runs on the customer's side; the token never leaves it.",
+  "type": "module",
+  "private": true,
+  "bin": { "scriptkitty-github-graph": "./bin/scriptkitty-github-graph.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "license": "MIT"
+}

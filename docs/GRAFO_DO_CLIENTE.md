@@ -70,6 +70,10 @@ Grafo fora do formato ou acima de um limite é recusado com `INPUT_INVALID`. A m
 - Pendente: as análises gravadas em `analyses.sqlite` ainda não têm limpeza por retenção.
 - A auditoria registra a chamada, nunca o grafo.
 
+## Conector do GitHub
+
+Para não escrever o grafo à mão, o [conector do GitHub](../connectors/github/README.md) lê as permissões de uma organização do lado do cliente e monta o grafo. O token do GitHub não chega ao servidor.
+
 ## O que continua só com dados sintéticos
 
 `security.audit.start`, `security.audit.get` e `security.chainbreak.analyze` aceitam apenas os cenários do LAB. O avaliador consultivo (`security.judge.evaluate`) continua sendo o simulado.

@@ -207,6 +207,30 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
             </form>
           </section>
         </div>
+
+        <div class="admin-work-grid admin-work-grid--keys" id="admin-customer-area" hidden>
+          <section class="admin-panel" aria-labelledby="customer-area-title">
+            <div class="admin-panel-heading">
+              <div><p class="admin-section-index">04</p><h2 id="customer-area-title">Área do cliente</h2></div>
+              <span class="admin-panel-caption">quem entra em /conta para ver o consumo, criar chaves e configurar o Linear e o Slack</span>
+            </div>
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-table--integrations">
+                <thead><tr><th>Cliente</th><th>E-mail com acesso</th><th><span class="sr-only">Ações</span></th></tr></thead>
+                <tbody id="admin-members-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="admin-panel admin-panel--form" aria-labelledby="new-member-title">
+            <div class="admin-panel-heading"><div><p class="admin-section-index">ACESSO</p><h2 id="new-member-title">Dar acesso a uma pessoa</h2></div></div>
+            <form id="admin-member-form" class="admin-form">
+              <label class="admin-field"><span>Conexão</span><select name="connectionId" id="admin-member-connection" required></select></label>
+              <label class="admin-field"><span>E-mail da pessoa</span><input name="email" type="email" required maxlength="254" placeholder="Ex.: ana@acme.com" /><small>Ela entra por um link enviado a este e-mail, sem senha. Cada e-mail acessa a área de um só cliente.</small></label>
+              <button class="admin-button admin-button--secondary admin-button--full" id="admin-add-member" type="submit">Dar acesso</button>
+            </form>
+          </section>
+        </div>
       </section>
     </main>
     <div class="admin-message-region" aria-live="polite" aria-atomic="true">
@@ -223,6 +247,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
   const connectionForm = get<HTMLFormElement>('#admin-connection-form');
   const keyForm = get<HTMLFormElement>('#admin-key-form');
   const integrationsForm = get<HTMLFormElement>('#admin-integrations-form');
+  const memberForm = get<HTMLFormElement>('#admin-member-form');
 
   function setBusy(next: boolean): void {
     busy = next;
@@ -365,6 +390,31 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
             <td class="admin-table-action"><button class="admin-button admin-button--small admin-button--danger" type="button" data-remove-integrations="${connection.id}">Remover</button></td>
           </tr>`;
         }).join('');
+    }
+    const customerArea = get('#admin-customer-area');
+    if (customerArea) customerArea.hidden = overview.customerAreaEnabled !== true;
+    const membersBody = get('#admin-members-body');
+    if (membersBody && overview.customerAreaEnabled === true) {
+      const rows = overview.connections.flatMap((connection) => (connection.members ?? []).map((email) => `
+          <tr>
+            <td><strong>${escapeHtml(connection.name)}</strong><span class="admin-cell-sub mono">${escapeHtml(connection.tenantId)}</span></td>
+            <td>${escapeHtml(email)}</td>
+            <td class="admin-table-action"><button class="admin-button admin-button--small admin-button--danger" type="button" data-remove-member="${connection.id}" data-member-email="${escapeHtml(email)}">Remover</button></td>
+          </tr>`));
+      membersBody.innerHTML = rows.length === 0
+        ? '<tr><td colspan="3" class="admin-empty">Ninguém tem acesso à área do cliente ainda. Use o formulário ao lado.</td></tr>'
+        : rows.join('');
+    }
+    const memberSelect = get<HTMLSelectElement>('#admin-member-connection');
+    if (memberSelect) {
+      const previous = memberSelect.value;
+      memberSelect.innerHTML = overview.connections.length === 0
+        ? '<option value="">Nenhuma conexão criada</option>'
+        : overview.connections.map((item) => `<option value="${item.id}">${escapeHtml(item.name)} · ${escapeHtml(item.tenantId)}</option>`).join('');
+      if (overview.connections.some((item) => item.id === previous)) memberSelect.value = previous;
+      memberSelect.disabled = overview.connections.length === 0;
+      const addButton = get<HTMLButtonElement>('#admin-add-member');
+      if (addButton) addButton.disabled = overview.connections.length === 0 || busy;
     }
     const integrationsSelect = get<HTMLSelectElement>('#admin-integrations-connection');
     if (integrationsSelect) {
@@ -529,6 +579,26 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
     }
   }
 
+  async function onAddMember(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (!memberForm || busy) return;
+    const data = new FormData(memberForm);
+    setBusy(true);
+    errorMessage = '';
+    noticeMessage = '';
+    try {
+      await api.addMember(String(data.get('connectionId') ?? ''), String(data.get('email') ?? '').trim());
+      memberForm.reset();
+      overview = await api.overview();
+      noticeMessage = 'Acesso concedido. A pessoa já pode pedir o link de entrada em /conta.';
+      render();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function closeModal(): void {
     created = null;
     renderModal();
@@ -592,6 +662,23 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
         .finally(() => setBusy(false));
       return;
     }
+    const removeMember = target?.closest<HTMLButtonElement>('[data-remove-member]');
+    if (removeMember) {
+      const id = removeMember.dataset.removeMember;
+      const email = removeMember.dataset.memberEmail;
+      if (!id || !email || busy || !window.confirm(`Remover o acesso de ${email}? As sessões abertas dessa pessoa terminam agora.`)) return;
+      setBusy(true);
+      void api.removeMember(id, email)
+        .then(async () => {
+          overview = await api.overview();
+          noticeMessage = 'Acesso removido.';
+          errorMessage = '';
+          render();
+        })
+        .catch(showError)
+        .finally(() => setBusy(false));
+      return;
+    }
     const removeIntegrations = target?.closest<HTMLButtonElement>('[data-remove-integrations]');
     if (removeIntegrations) {
       const id = removeIntegrations.dataset.removeIntegrations;
@@ -646,6 +733,7 @@ export function mountMcpAdmin(root: Element, api = new McpAdminApi('')): { unmou
   connectionForm?.addEventListener('submit', onCreateConnection);
   keyForm?.addEventListener('submit', onCreateKey);
   integrationsForm?.addEventListener('submit', onSaveIntegrations);
+  memberForm?.addEventListener('submit', onAddMember);
   root.addEventListener('click', onRootClick);
   document.addEventListener('keydown', onKeydown);
   get('#admin-refresh')?.addEventListener('click', () => { if (!busy) void loadOverview(); });

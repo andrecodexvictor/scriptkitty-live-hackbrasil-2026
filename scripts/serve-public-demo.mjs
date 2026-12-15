@@ -11,6 +11,8 @@ import { agentCatalog } from './edge/agent-catalog.mjs';
 import { accessControl, routeLimit } from './edge/access.mjs';
 import { createMcpAdminRouter } from './mcp-admin.mjs';
 import { createApprovalRouter } from './edge/approval-page.mjs';
+import { createPortalRouter } from './edge/portal-pages.mjs';
+import { rateLimit } from 'express-rate-limit';
 
 const { createSecurityActionRuntime, startMcpHttpServer } = securityActions;
 
@@ -48,6 +50,27 @@ export function buildJudgeProvider(env = process.env, { production = false } = {
     allowLoopbackHttp: env.TYPESAFE_ALLOW_LOOPBACK_HTTP === 'true',
   });
   return resolveDefaultJevProvider({ apiKey, baseURL });
+}
+
+// The customer area (sign-in by emailed link) exists only in production, with managed keys and
+// every setting present. A half configuration refuses to start.
+export function buildAccountService(env, service, { fetchImpl, managedKeys } = {}) {
+  const secret = env.PORTAL_SECRET?.trim();
+  if (!service.production || !secret) return undefined;
+  if (secret.length < 32) throw new Error('PORTAL_SECRET precisa ter pelo menos 32 caracteres');
+  const missing = ['PUBLIC_BASE_URL', 'RESEND_API_KEY', 'RESEND_FROM'].filter((name) => !env[name]?.trim());
+  if (missing.length > 0) throw new Error(`PORTAL_SECRET exige ${missing.join(', ')}`);
+  if (!managedKeys) throw new Error('PORTAL_SECRET exige chaves gerenciadas (MCP_KEY_HASH_SECRET e MCP_ACCESS_DB_PATH)');
+  const publicBaseUrl = parseOptionalHttpsUrl(env.PUBLIC_BASE_URL, 'PUBLIC_BASE_URL', {
+    allowLoopbackHttp: env.PUBLIC_BASE_URL_ALLOW_LOOPBACK_HTTP === 'true',
+  });
+  return new securityActions.AccountService({
+    dbPath: path.join(service.dataDir, 'accounts.sqlite'),
+    secret,
+    publicBaseUrl,
+    email: { apiKey: env.RESEND_API_KEY.trim(), from: env.RESEND_FROM.trim() },
+    fetchImpl,
+  });
 }
 
 // Deliveries to a customer's Linear or Slack exist only in production and only when every piece
@@ -422,7 +445,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
   app.use(accessControl(env, {
     machinePaths: ['/mcp', config.agentUrl, '/.well-known/oauth-protected-resource',
       '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'],
-    machinePathPrefixes: ['/api/admin', '/aprovar'],
+    machinePathPrefixes: ['/api/admin', '/aprovar', '/conta'],
   }));
 
   // RFC 9728 & RFC 8414 OAuth discovery for Remote MCP (Frente 7)
@@ -492,7 +515,39 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
       }),
     }));
   }
+  const accounts = buildAccountService(env, service, { fetchImpl: deliveryFetch, managedKeys: Boolean(accessStore) });
+  if (accounts) {
+    app.use('/conta', createPortalRouter({
+      accounts,
+      store: accessStore,
+      plans,
+      planCatalog: securityActions.PLAN_CATALOG,
+      serviceStore,
+      deliveries,
+      requestLimit: routeLimit(),
+      // Pedidos de link de acesso: 5 a cada 15 minutos por origem.
+      loginLimit: rateLimit({
+        windowMs: 15 * 60_000, limit: 5, legacyHeaders: false,
+        keyGenerator: (_req, res) => res.locals.visit.origin.key,
+        handler: (_req, res) => res.status(429).type('text').send('Muitos pedidos de link. Aguarde 15 minutos.\n'),
+      }),
+      secureCookies: accounts.publicBaseUrl.startsWith('https://'),
+      onEvent: ({ tenantId, action }) => recordAudit({
+        timestamp: new Date().toISOString(),
+        correlationId: randomBytes(8).toString('hex'),
+        capabilityId: action,
+        principalId: 'customer-area',
+        tenantId,
+        source: 'customer-area',
+        status: 'SUCCESS',
+        durationMs: 0,
+        costUnits: 0,
+      }),
+    }));
+  }
   app.use('/api/admin', createMcpAdminRouter({
+    accounts,
+    AccountError: securityActions.AccountError,
     deliveries,
     DeliveryError: securityActions.DeliveryError,
     store: accessStore,
@@ -536,6 +591,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     runtime.close();
     customerGraphs?.close();
     deliveries?.close();
+    accounts?.close();
     serviceStore?.close();
   };
   try {

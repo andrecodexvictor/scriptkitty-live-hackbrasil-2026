@@ -42,7 +42,7 @@ function bearer(req) {
  * Administration is disabled unless both an independent admin token and a configured access store
  * exist. Customer keys never grant access to these routes.
  */
-export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB', deliveries = null, DeliveryError = null }) {
+export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, McpAccessError, serviceStore = null, serviceMode = 'LAB', deliveries = null, DeliveryError = null, accounts = null, AccountError = null }) {
   const api = express.Router();
   api.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -83,8 +83,10 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
         ...connection,
         usage: plans ? plans.usage(connection.tenantId) : null,
         integrations: deliveries ? deliveries.integrationsView(connection.tenantId) : null,
+        members: accounts ? accounts.listMembers(connection.tenantId) : [],
       })),
       deliveriesEnabled: Boolean(deliveries),
+      customerAreaEnabled: Boolean(accounts),
       keys: store.listKeys(),
       auditDurable: Boolean(serviceStore),
     });
@@ -175,6 +177,28 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
     res.json({ deliveries: deliveries.list(tenantId) });
   }));
 
+  // Quem do cliente pode entrar na área do cliente. O acesso é por link enviado ao e-mail.
+  const members = (handler) => (req, res, next) => {
+    if (!accounts) {
+      return res.status(503).json({ status: 'NOT_CONFIGURED', error: 'customer_area_not_configured', message: 'Configure PORTAL_SECRET, PUBLIC_BASE_URL, RESEND_API_KEY e RESEND_FROM em production.' });
+    }
+    const tenantId = tenantOf(req.params.id);
+    if (!tenantId) return res.status(404).json({ error: 'not_found', message: 'Cliente não encontrado.' });
+    try {
+      handler(tenantId, req, res);
+    } catch (error) {
+      next(error);
+    }
+  };
+  api.post('/connections/:id/members', members((tenantId, req, res) => {
+    accounts.addMember(tenantId, req.body?.email);
+    res.status(201).json({ members: accounts.listMembers(tenantId) });
+  }));
+  api.delete('/connections/:id/members', members((tenantId, req, res) => {
+    accounts.removeMember(tenantId, req.body?.email);
+    res.json({ members: accounts.listMembers(tenantId) });
+  }));
+
   api.post('/keys/:id/revoke', (req, res, next) => {
     try {
       res.json({ key: store.revokeKey(req.params.id) });
@@ -184,6 +208,9 @@ export function createMcpAdminRouter({ store, adminToken, plans, requestLimit, M
   });
 
   api.use((error, _req, res, _next) => {
+    if (AccountError && error instanceof AccountError) {
+      return res.status(error.code === 'CONFLICT' ? 409 : 400).json({ error: 'invalid_request', message: error.message });
+    }
     if (DeliveryError && error instanceof DeliveryError) {
       return res.status(400).json({ error: 'invalid_request', message: error.message });
     }

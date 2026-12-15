@@ -6,7 +6,7 @@ A demonstração pública (`lab`) não tem essas ferramentas nem a página de ap
 
 ## Fluxo
 
-1. O operador cadastra, no painel admin, o e-mail de quem aprova e as credenciais do Linear e do Slack daquele cliente.
+1. O cliente cadastra, na [área do cliente](AREA_DO_CLIENTE.md), o e-mail de quem aprova e as credenciais do Linear e do Slack. O operador também pode fazer isso pelo painel admin.
 2. O cliente de IA chama `security.deliveries.propose` com `analysisId` e `pathId`. A resposta traz o pedido com status `PENDING_HUMAN_APPROVAL`. O link de aprovação não aparece na resposta.
 3. A pessoa aprovadora recebe um e-mail com o link. A página mostra o destino (time do Linear, canal do Slack) e o texto exato que será enviado.
 4. Ao aprovar, o servidor cria a tarefa e envia o aviso. Ao recusar, nada sai.
@@ -44,7 +44,7 @@ Com `INTEGRATIONS_SECRET` definido e qualquer uma das outras três faltando, o s
 
 ## Limites conhecidos
 
-- O operador digita as credenciais do cliente no painel; ele as vê nesse momento.
+- Se o cadastro for feito pelo operador no painel admin, ele vê as credenciais ao digitá-las. Pela área do cliente, o operador não as vê.
 - A aprovação é de quem tem o link. Quem tiver acesso à caixa de e-mail do aprovador pode aprovar.
 - Não há reenvio do e-mail: se ele se perder, espere o pedido expirar ou remova e recadastre os destinos.
 - Só Linear e Slack. O e-mail é usado apenas para a aprovação, não como destino de alertas.

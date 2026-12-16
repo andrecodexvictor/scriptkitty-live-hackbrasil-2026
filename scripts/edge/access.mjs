@@ -1,4 +1,4 @@
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import express from 'express';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +49,13 @@ function decoys() {
     });
   };
 }
+
+/**
+ * Chave de um limitador de taxa: a origem já resolvida pela borda. Sem ela, o endereço da conexão;
+ * em IPv6 conta a rede, porque um visitante pode trocar de endereço dentro da própria rede.
+ */
+export const originKey = (req, res) =>
+  res.locals.visit?.origin?.key ?? (req.ip ? ipKeyGenerator(req.ip) : 'unknown');
 
 // Limit expensive routes independently, using the identity already resolved by the edge.
 export function routeLimit() {

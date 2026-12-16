@@ -95,6 +95,7 @@ O que vale saber:
 - **O resultado depende do inventário.** Uma rota que ficou de fora não é protegida nem isenta, e pode até virar isca se coincidir com um caminho de scanner.
 - **Recusa sem eco.** Inventário fora do formato volta `INPUT_INVALID` com o campo e o tipo de erro, nunca o valor recebido.
 - Permissão `security:analyze`; custo de 2 unidades no plano e 5 na verificação.
+- A verificação roda numa thread separada, sem acesso às variáveis de ambiente do servidor. Rodam até 2 por vez e até 16 esperam; acima disso o pedido é recusado na hora. Passou de 15 s, contando a espera, a thread é encerrada.
 - As ferramentas `security.gate.plan` e `security.gate.verify`, dos inventários de LAB, continuam fora do modo `production`.
 
 Se o gate não responde, o veredito do ScriptKitty é `INCONCLUSIVE`, nunca `PASS`. Deixar o tráfego passar com o gate fora do ar é uma decisão do cliente, registrada na especificação.

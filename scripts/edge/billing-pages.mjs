@@ -4,12 +4,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { originKey } from './access.mjs';
 import { escapeHtml, page, privatePageHeaders } from './html-page.mjs';
 
 // Limite próprio destas rotas, além do limite geral do servidor.
 const ownLimit = (limit) => rateLimit({
   windowMs: 60_000, limit, legacyHeaders: false,
-  keyGenerator: (req, res) => res.locals.visit?.origin?.key ?? req.ip ?? 'unknown',
+  keyGenerator: originKey,
 });
 
 const CYCLES = { mensal: 'MONTHLY', anual: 'YEARLY' };

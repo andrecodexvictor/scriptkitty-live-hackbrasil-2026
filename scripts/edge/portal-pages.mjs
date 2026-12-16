@@ -4,6 +4,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { originKey } from './access.mjs';
 import { escapeHtml, page, privatePageHeaders } from './html-page.mjs';
 
 const COOKIE = 'sk_conta';
@@ -75,7 +76,7 @@ export function createPortalRouter({
   // Limite próprio da área do cliente, além do limite geral do servidor: 120 pedidos por minuto por origem.
   router.use(rateLimit({
     windowMs: 60_000, limit: 120, legacyHeaders: false,
-    keyGenerator: (req, res) => res.locals.visit?.origin?.key ?? req.ip ?? 'unknown',
+    keyGenerator: originKey,
   }));
   router.use(privatePageHeaders);
   router.use(express.urlencoded({ extended: false, limit: 4096 }));

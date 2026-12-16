@@ -126,3 +126,13 @@ test('the largest accepted inventory is verified well within the time limit', as
   assert.equal(receipt.status, 'VERIFIED_IN_LAB');
   assert.ok(Date.now() - started < 5_000);
 });
+
+test('a verification does not hold the main thread', async (t) => {
+  const { call } = setup(t);
+  let ticks = 0;
+  const timer = setInterval(() => { ticks += 1; }, 1);
+  t.after(() => clearInterval(timer));
+  const receipt = await call('security.gate.verify_inventory', { inventoryId: 'simpay-back', routes });
+  assert.equal(receipt.status, 'VERIFIED_IN_LAB');
+  assert.ok(ticks > 5, `the event loop ran ${ticks} times during the verification`);
+});

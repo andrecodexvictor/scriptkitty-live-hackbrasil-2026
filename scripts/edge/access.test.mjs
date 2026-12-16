@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import express from 'express';
-import { accessControl } from './access.mjs';
+import { accessControl, originKey } from './access.mjs';
 import { proofValid } from './verification.mjs';
 
 async function mount(t, mode) {
@@ -59,4 +59,13 @@ test('suspect mode serves an isolated lure then asks for a proof', async (t) => 
   assert.match(new TextDecoder().decode(data.value), /Archived demo/);
   await reader.cancel();
   assert.equal((await (await get('/mcp')).json()).error, 'pow_required');
+});
+
+test('rate limit key: edge origin first; without it, IPv6 counts by network', () => {
+  const key = (ip, origin) => originKey({ ip }, { locals: origin ? { visit: { origin: { key: origin } } } : {} });
+  assert.equal(key('2001:db8::1', 'origem-da-borda'), 'origem-da-borda');
+  assert.equal(key('203.0.113.7'), '203.0.113.7');
+  assert.equal(key('2001:db8:0:1::1'), key('2001:db8:0:1:ffff::2'));
+  assert.notEqual(key('2001:db8:0:1::1'), key('2001:db9:0:1::1'));
+  assert.equal(key(undefined), 'unknown');
 });

@@ -20,7 +20,9 @@ import { repositoryReview } from './repository-review.js';
 import { incidentTools } from './incident-tools.js';
 import {
   planScanGate,
+  GateVerificationBusyError,
   verifyScanGate,
+  verifyScanGateInWorker,
   type GateInventory,
   type GateSpec,
 } from '../../runtime-guardian/dist/scan-gate/index.js';
@@ -2041,7 +2043,15 @@ export function createSecurityActionRuntime(
     },
     async run(input, ctx) {
       const { spec, routeCount } = planCustomerInventory(input, ctx);
-      const receipt = verifyScanGate(spec);
+      // Off the main thread: a verification never holds the requests of other customers, and the
+      // time limit of this capability really stops it.
+      const receipt = await verifyScanGateInWorker(spec, { signal: ctx.signal }).catch((err: unknown) => {
+        const busy = err instanceof GateVerificationBusyError;
+        throw new ActionEngineError('EXECUTION_FAILED', `Gate verification failed: ${err instanceof Error ? err.message : String(err)}`, {
+          correlationId: ctx.correlationId,
+          publicMessage: busy ? 'Too many gate verifications are waiting; try again in a moment' : 'Gate verification could not be completed',
+        });
+      });
       return {
         inventoryId: input.inventoryId,
         routeCount,

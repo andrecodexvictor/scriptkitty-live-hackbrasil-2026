@@ -11,5 +11,6 @@ export * from './tokens.js';
 export * from './gate.js';
 export * from './plan.js';
 export * from './verify.js';
+export * from './verify-in-worker.js';
 export * from './http.js';
 export { GATE_WORKER_SOURCE, renderChallengePage, challengePageCsp } from './assets.js';

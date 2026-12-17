@@ -61,8 +61,8 @@ A ordem de ativação recomendada é `OBSERVE` por 24 h, depois `SUSPECT` e, só
 
 No modo `production` o cliente envia o próprio inventário de rotas, em vez de escolher um inventário de LAB:
 
-- `security.gate.plan_inventory` devolve a especificação para as rotas enviadas.
-- `security.gate.verify_inventory` refaz a especificação e roda o mesmo tráfego sintético, em memória.
+- `security.gate.plan_inventory` devolve um resumo do plano para as rotas enviadas.
+- `security.gate.verify_inventory` refaz o plano e roda o mesmo tráfego sintético, em memória.
 
 Entrada das duas:
 
@@ -87,6 +87,15 @@ Entrada das duas:
 | `methods` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` |
 | `kind` | `page` (navegador), `api`, `machine` (webhook, parceiro) ou `health` |
 | `authenticated` | Opcional: a rota já exige sessão no servidor |
+
+O que o cliente recebe:
+
+| Resposta | Vem | Fica no servidor |
+| --- | --- | --- |
+| Plano (`spec`) | Como cada rota é tratada, isenções, arquivos para robôs, fases, comportamento em falha e problemas nas rotas | Iscas, escada, teto, tempo de restrição e trechos de configuração |
+| Verificação | Resultado, itens conferidos e, por perfil, se foi desafiado, se foi restrito e se só recebeu sucesso | Em que requisição o scanner foi contido e contadores do gate |
+
+Um caminho de isca que coincide com uma rota enviada sai da lista de iscas, e a resposta não avisa a coincidência: o aviso permitiria descobrir as iscas enviando caminhos candidatos. O `specSha256` identifica o plano completo no servidor e liga o plano à verificação; não dá para recalculá-lo a partir do resumo.
 
 O que vale saber:
 

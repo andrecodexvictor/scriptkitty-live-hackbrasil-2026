@@ -44,6 +44,7 @@ import {
   type CustomerGraphStore,
 } from './customer-graphs.js';
 import { DeliveryError, type DeliveryService } from './deliveries.js';
+import { CustomerGatePlanSchema, CustomerGateProfileSchema, summarizeGatePlan, summarizeGateProfiles } from './gate-summary.js';
 import {
   analyzeFixture,
   analyzePolicyGraph,
@@ -442,10 +443,10 @@ const customerGateLocks = {
 const GateInventoryPlanOutputSchema = z.object({
   inventoryId: z.string().min(1),
   routeCount: z.number().int().positive(),
-  spec: z.record(z.unknown()),
+  spec: CustomerGatePlanSchema,
   specSha256: z.string().regex(/^[0-9a-f]{64}$/),
   ...customerGateLocks,
-});
+}).strict();
 
 const GateInventoryVerifyOutputSchema = z.object({
   inventoryId: z.string().min(1),
@@ -454,12 +455,11 @@ const GateInventoryVerifyOutputSchema = z.object({
   specSha256: z.string().regex(/^[0-9a-f]{64}$/),
   merkleRoot: z.string().regex(/^[0-9a-f]{64}$/),
   leafCount: z.number().int().positive(),
-  profiles: z.array(z.record(z.unknown())),
+  profiles: z.array(CustomerGateProfileSchema),
   checks: z.array(z.object({ id: z.string(), description: z.string(), passed: z.boolean() })),
-  gateStats: z.record(z.unknown()),
   releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
   ...customerGateLocks,
-});
+}).strict();
 
 const TasksSyncInputSchema = z
   .object({ analysisId: z.string().trim().min(1, 'analysisId is required') })
@@ -1997,7 +1997,7 @@ export function createSecurityActionRuntime(
     id: 'security.gate.plan_inventory',
     title: 'Anti-Scan Gate Plan For A Customer Inventory',
     description:
-      'Builds an anti-scan gate specification from a route inventory submitted by the caller: guarded routes, exemptions, decoys that do not collide with real routes, proof-of-work ladder, rollout phases and configuration snippets. Computed in memory; the inventory is not stored and nothing is executed against customer systems. A proposal only: requires human approval.',
+      'Plans an anti-scan gate for a route inventory submitted by the caller and returns a summary: how each route is guarded, exemptions, rollout phases and route problems. The detection rules are not part of the answer. Computed in memory; the inventory is not stored and nothing is executed against customer systems. A proposal only: requires human approval.',
     inputSchema: GateInventoryInputSchema,
     outputSchema: GateInventoryPlanOutputSchema,
     access: {
@@ -2016,7 +2016,7 @@ export function createSecurityActionRuntime(
       return {
         inventoryId: input.inventoryId,
         routeCount,
-        spec: spec as unknown as Record<string, unknown>,
+        spec: summarizeGatePlan(spec),
         specSha256: spec.specSha256,
         ...customerGateResult,
       };
@@ -2059,9 +2059,8 @@ export function createSecurityActionRuntime(
         specSha256: receipt.specSha256,
         merkleRoot: receipt.merkleRoot,
         leafCount: receipt.leafCount,
-        profiles: receipt.profiles as unknown as Array<Record<string, unknown>>,
+        profiles: summarizeGateProfiles(receipt),
         checks: receipt.checks,
-        gateStats: receipt.gateStats as unknown as Record<string, unknown>,
         releaseDecision: receipt.releaseDecision,
         ...customerGateResult,
       };

@@ -6,6 +6,7 @@
 
 export * from './levels.js';
 export * from './signals.js';
+export * from './route-template.js';
 export * from './subject.js';
 export * from './tokens.js';
 export * from './gate.js';

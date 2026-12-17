@@ -13,6 +13,7 @@ import {
   ScanGate,
   solveChallenge,
   solutionValid,
+  suffixServedRoutes,
   verifyScanGate,
   type GateInventory,
 } from '../dist/scan-gate/index.js';
@@ -183,4 +184,52 @@ test('matchesRoute keeps segment boundaries and stays linear on many slashes (Co
   assert.equal(matchesRoute('/x', ['/' + '/'.repeat(100_000) + 'a']), false);
   assert.equal(matchesRoute('/x', ['/'.repeat(100_000)]), true); // only slashes = the root, as before
   assert.ok(performance.now() - started < 200);
+});
+
+test('a declared route that ends in a decoy suffix reaches the application; undeclared paths still get the decoy', () => {
+  const spec = planScanGate({
+    appId: 'reports',
+    routes: [
+      { path: '/', methods: ['GET'], kind: 'page' },
+      { path: '/:slug', methods: ['GET'], kind: 'page' },
+      { path: '/Export.sql', methods: ['GET'], kind: 'api' },
+      { path: '/backup.sql', methods: ['GET'], kind: 'api' },
+      { path: '/exports/:id.sql.gz', methods: ['GET'], kind: 'api' },
+      { path: '/files/:file-name', methods: ['GET'], kind: 'api' },
+      { path: '/hooks/nightly.bak', methods: ['POST'], kind: 'machine' },
+    ],
+  });
+  const gate = new ScanGate({
+    key, mode: 'SUSPECT', trapPaths: spec.trapPaths, robotPaths: spec.robotPaths, exemptPaths: spec.exemptPaths,
+    servedRoutes: suffixServedRoutes(spec.routes),
+  });
+  const inspect = (path: string) => gate.inspect({ subject: session, method: 'GET', path });
+  for (const path of ['/export.sql', '/EXPORT.SQL?day=1', '/backup.sql', '/exports/42.sql.gz', '/files/report.old', '/files/notes~']) {
+    assert.equal(inspect(path).reason, 'CLEAN', path);
+  }
+  assert.equal(inspect('/hooks/nightly.bak').reason, 'EXEMPT');
+  assert.equal(gate.record(session, '/hooks/nightly.bak', 404), 0);
+  assert.equal(gate.stats().traps, 0);
+
+  // Same suffixes anywhere else, a catch-all at the root and a catalog path stay decoys.
+  const undeclared = ['/export.sql.bak', '/old/export.sql', '/exports/42.bak', '/exports/.sql.gz', '/files/a/b.sql', '/site.bak', '/.env'];
+  for (const [i, path] of undeclared.entries()) {
+    const subject = { kind: 'network' as const, address: `198.51.100.${i + 1}` };
+    assert.equal(gate.inspect({ subject, method: 'GET', path }).action, 'DECOY', path);
+  }
+
+  const served = ['/backup.sql', '/Export.sql', '/exports/:id.sql.gz', '/files/:file-name', '/hooks/nightly.bak'];
+  assert.deepEqual(suffixServedRoutes(spec.routes), served);
+  assert.ok(spec.config.node.includes(`servedRoutes: ${JSON.stringify(served)},`));
+  assert.ok(!spec.issues.some((i) => i.path.toLowerCase() === '/export.sql'));
+  // Without "/:slug": with it nothing answers 404, and the synthetic solver is never challenged.
+  const receipt = verifyScanGate(planScanGate({ appId: 'reports', routes: spec.routes.filter((r) => r.path !== '/:slug') }));
+  assert.equal(receipt.status, 'VERIFIED_IN_LAB', String(receipt.checks.filter((c) => !c.passed).map((c) => c.id)));
+});
+
+test('the LAB verification fails when a legitimate client is handed a decoy', () => {
+  const spec = planScanGate({ appId: 'demo', routes: [{ path: '/actuator/info', methods: ['GET'], kind: 'api' }] });
+  const receipt = verifyScanGate({ ...spec, trapPaths: ['/actuator', ...spec.trapPaths] });
+  assert.equal(receipt.status, 'INCONCLUSIVE');
+  assert.equal(receipt.checks.find((c) => c.id === 'legitimate-unaffected')?.passed, false);
 });

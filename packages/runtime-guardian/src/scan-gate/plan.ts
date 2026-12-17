@@ -10,6 +10,7 @@
 import { canonicalStringify, sha256 } from '../audit-logger.js';
 import { GATE_CEILING_SCORE, GATE_LEVELS } from './levels.js';
 import { DEFAULT_ROBOT_PATHS, DEFAULT_TRAP_PATHS, GATE_RESERVED_PREFIX } from './signals.js';
+import { suffixServedRoutes } from './route-template.js';
 import type { ScanGateMode } from './gate.js';
 
 export type GateRouteKind = 'page' | 'api' | 'machine' | 'health';
@@ -101,7 +102,8 @@ function planRoute(route: GateRouteInput, targetMode: ScanGateMode): GateRoutePl
   };
 }
 
-function nodeSnippet(spec: Pick<GateSpec, 'trapPaths' | 'robotPaths' | 'exemptPaths' | 'restrictSeconds'>): string {
+function nodeSnippet(spec: Pick<GateSpec, 'routes' | 'trapPaths' | 'robotPaths' | 'exemptPaths' | 'restrictSeconds'>): string {
+  const served = suffixServedRoutes(spec.routes);
   return [
     "import { ScanGate, protectWithScanGate } from '@script-kitty/runtime-guardian/scan-gate';",
     '',
@@ -111,6 +113,7 @@ function nodeSnippet(spec: Pick<GateSpec, 'trapPaths' | 'robotPaths' | 'exemptPa
     `  exemptPaths: ${JSON.stringify(spec.exemptPaths)},`,
     `  trapPaths: ${JSON.stringify(spec.trapPaths)},`,
     `  robotPaths: ${JSON.stringify(spec.robotPaths)},`,
+    ...(served.length > 0 ? [`  servedRoutes: ${JSON.stringify(served)}, // real routes a decoy suffix must not catch`] : []),
     `  restrictMs: ${spec.restrictSeconds * 1000},`,
     '});',
     '',

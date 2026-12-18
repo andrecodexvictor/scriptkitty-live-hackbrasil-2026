@@ -7,6 +7,7 @@ import { startPublicDemo } from './serve-public-demo.mjs';
 
 const ADMIN_TOKEN = 'admin-test-token-with-at-least-32-characters';
 const HASH_SECRET = 'mcp-hash-test-secret-with-at-least-32-characters';
+const DATA_SECRET = 'data-encryption-test-secret-with-32-characters';
 
 function environment(t) {
   const directory = mkdtempSync(path.join(tmpdir(), 'scriptkitty-production-'));
@@ -17,6 +18,7 @@ function environment(t) {
       PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe', SERVICE_MODE: 'production', SERVICE_DATA_DIR: directory,
       MCP_ADMIN_TOKEN: ADMIN_TOKEN, MCP_KEY_HASH_SECRET: HASH_SECRET,
       MCP_ACCESS_DB_PATH: path.join(directory, 'mcp-access.json'),
+      DATA_ENCRYPTION_SECRET: DATA_SECRET,
     },
   };
 }
@@ -44,6 +46,10 @@ test('production mode refuses to start without persistence or customer credentia
     startPublicDemo({ PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe', SERVICE_MODE: 'production', SERVICE_DATA_DIR: directory }),
     /chaves gerenciadas/,
   );
+  const { env } = environment(t);
+  await assert.rejects(startPublicDemo({ ...env, DATA_ENCRYPTION_SECRET: '' }), /DATA_ENCRYPTION_SECRET/);
+  await assert.rejects(startPublicDemo({ ...env, DATA_ENCRYPTION_SECRET: 'curto' }), /DATA_ENCRYPTION_SECRET/);
+  await assert.rejects(startPublicDemo({ ...env, DATA_ENCRYPTION_SECRET_PREVIOUS: 'curto' }), /DATA_ENCRYPTION_SECRET_PREVIOUS/);
 });
 
 test('production mode has no anonymous MCP path, with or without an Origin header', async (t) => {
@@ -155,6 +161,11 @@ test('production mode analyzes a customer graph over MCP, isolated per tenant; t
   assert.equal(result.analysis.tenantId, 'acme');
   assert.ok(result.analysis.paths.length > 0);
   assert.ok(existsSync(path.join(directory, 'graphs.sqlite')));
+  // What the customer sent, and what was found in it, is not readable in the data folder.
+  const { readdirSync } = await import('node:fs');
+  const onDisk = readdirSync(directory).filter((name) => /^(graphs|analyses)\.sqlite/.test(name))
+    .map((name) => readFileSync(path.join(directory, name)).toString('latin1')).join('\n');
+  assert.doesNotMatch(onDisk, new RegExp(graph.nodes[0].nodeId));
 
   const own = await call(acme, '/mcp', 'security.chainbreak.get', { analysisId: result.analysisId });
   assert.notEqual(own.result?.isError, true);

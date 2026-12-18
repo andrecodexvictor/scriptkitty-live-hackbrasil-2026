@@ -9,6 +9,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { type AtRestCipher, type AtRestDatabase, openWith, sealStoredColumns, sealWith } from '../../company-context/dist/index.js';
 
 export const CUSTOMER_GRAPH_PREFIX = 'customer/';
 export const CUSTOMER_GRAPH_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,62}$/;
@@ -80,14 +81,20 @@ export function bindCustomerGraph(rawGraph: unknown, graphId: string, tenantId: 
 export interface CustomerGraphStoreOptions {
   /** A file path, or ':memory:' for tests. */
   dbPath: string;
+  /** When set, stored graphs are encrypted before they reach the disk. */
+  cipher?: AtRestCipher;
 }
+
+const graphContext = (tenantId: string) => `graphs/customer_graphs/${tenantId}`;
 
 export class CustomerGraphStore {
   private readonly db: DatabaseSync;
+  private readonly cipher: AtRestCipher | undefined;
   private closed = false;
 
   constructor(options: CustomerGraphStoreOptions) {
     if (!options.dbPath.trim()) throw new Error('The customer graph store needs a database path.');
+    this.cipher = options.cipher;
     if (options.dbPath !== ':memory:') {
       const resolved = path.resolve(options.dbPath);
       fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
@@ -106,6 +113,7 @@ export class CustomerGraphStore {
         PRIMARY KEY (tenant_id, graph_id, input_sha256)
       );
     `);
+    this.sealStoredGraphs();
   }
 
   /** Distinct graphs (protected services) a tenant has stored. */
@@ -126,7 +134,7 @@ export class CustomerGraphStore {
     this.db
       .prepare(`INSERT INTO customer_graphs (tenant_id, graph_id, input_sha256, graph_json, stored_at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (tenant_id, graph_id, input_sha256) DO UPDATE SET stored_at = excluded.stored_at`)
-      .run(tenantId, graphId, inputSha256, JSON.stringify(graph), storedAt);
+      .run(tenantId, graphId, inputSha256, sealWith(this.cipher, JSON.stringify(graph), graphContext(tenantId)), storedAt);
     this.db
       .prepare(`DELETE FROM customer_graphs WHERE tenant_id = ? AND graph_id = ? AND input_sha256 NOT IN (
         SELECT input_sha256 FROM customer_graphs WHERE tenant_id = ? AND graph_id = ? ORDER BY stored_at DESC, rowid DESC LIMIT ?)`)
@@ -138,7 +146,7 @@ export class CustomerGraphStore {
     const row = this.db
       .prepare('SELECT graph_json AS json FROM customer_graphs WHERE tenant_id = ? AND graph_id = ? AND input_sha256 = ?')
       .get(tenantId, graphId, inputSha256) as { json: string } | undefined;
-    return row ? (JSON.parse(row.json) as Record<string, unknown>) : null;
+    return row ? (JSON.parse(openWith(this.cipher, row.json, graphContext(tenantId))) as Record<string, unknown>) : null;
   }
 
   /** Removes a tenant's graphs stored before `cutoffIso`. Returns how many versions were removed. */
@@ -147,6 +155,15 @@ export class CustomerGraphStore {
       .prepare('DELETE FROM customer_graphs WHERE tenant_id = ? AND stored_at < ?')
       .run(tenantId, cutoffIso);
     return Number(result.changes);
+  }
+
+  /** Encrypts graphs stored before encryption was turned on. Returns how many were rewritten. */
+  sealStoredGraphs(): number {
+    const cipher = this.cipher;
+    if (!cipher) return 0;
+    return sealStoredColumns(this.db as unknown as AtRestDatabase, cipher, [
+      { table: 'customer_graphs', column: 'graph_json', tenantColumn: 'tenant_id', context: graphContext },
+    ]);
   }
 
   close(): void {

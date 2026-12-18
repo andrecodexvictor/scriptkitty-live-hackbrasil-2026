@@ -65,6 +65,7 @@ import {
   verifyAnalysisMerkleBundle,
 } from '../../evidence/dist/index.js';
 import {
+  type AtRestCipher,
   type DefenseMemory,
   CompanyBrainStore,
   CompanyContextError,
@@ -144,6 +145,8 @@ export interface CreateSecurityActionEngineOptions {
   repositoryRoot?: string;
   publicDemo?: boolean;
   dbPath?: string;
+  /** Encrypts stored analyses before they reach the disk. Ignored when `store` is given. */
+  cipher?: AtRestCipher;
   fixturesDir?: string;
   /** Directory with the anti-scan gate route inventories (defaults to fixtures/gate-lab). */
   gateInventoriesDir?: string;
@@ -688,6 +691,7 @@ export function createSecurityActionRuntime(
     new CompanyBrainStore({
       dbPath: options.dbPath ?? ':memory:',
       now: options.now,
+      cipher: options.cipher,
     });
   const nowFn = options.now ?? (() => new Date().toISOString());
   const engineName = options.name ?? '@script-kitty/security-actions';

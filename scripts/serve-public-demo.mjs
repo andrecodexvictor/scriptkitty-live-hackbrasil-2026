@@ -41,6 +41,23 @@ export function serviceSettings(env = process.env) {
   return { production: mode === 'production', dataDir };
 }
 
+// Customer content (graphs, analyses, findings queued for delivery) is encrypted before it is
+// written to disk. Production refuses to start without the secret: a server that would store a
+// customer's graph in clear text must not come up. DATA_ENCRYPTION_SECRET_PREVIOUS (comma
+// separated) keeps old values readable during a rotation; they are resealed at startup.
+export function buildAtRestCipher(env, service) {
+  if (!service.production) return undefined;
+  const secret = env.DATA_ENCRYPTION_SECRET?.trim();
+  const minimum = securityActions.AT_REST_SECRET_MIN_LENGTH;
+  if (!secret) throw new Error('SERVICE_MODE=production exige DATA_ENCRYPTION_SECRET');
+  if (secret.length < minimum) throw new Error(`DATA_ENCRYPTION_SECRET precisa ter pelo menos ${minimum} caracteres`);
+  const previousSecrets = String(env.DATA_ENCRYPTION_SECRET_PREVIOUS ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+  if (previousSecrets.some((item) => item.length < minimum)) {
+    throw new Error(`DATA_ENCRYPTION_SECRET_PREVIOUS precisa ter pelo menos ${minimum} caracteres em cada valor`);
+  }
+  return securityActions.createAtRestCipher({ secret, previousSecrets });
+}
+
 // The advisory judge is simulated unless production has a provider key. The anonymous LAB demo
 // never calls an external provider: visitors must not spend the operator's credits.
 export function buildJudgeProvider(env = process.env, { production = false } = {}) {
@@ -99,7 +116,7 @@ export function buildBillingService(env, service, { fetchImpl, accounts, store, 
 // Deliveries to a customer's Linear or Slack exist only in production and only when every piece
 // is configured: a secret to encrypt customer credentials, the public address used in approval
 // links and a sender for the approval email. A half configuration refuses to start.
-export function buildDeliveryService(env, service, { fetchImpl } = {}) {
+export function buildDeliveryService(env, service, { fetchImpl, cipher } = {}) {
   const secret = env.INTEGRATIONS_SECRET?.trim();
   if (!service.production || !secret) return undefined;
   if (secret.length < 32) throw new Error('INTEGRATIONS_SECRET precisa ter pelo menos 32 caracteres');
@@ -114,6 +131,7 @@ export function buildDeliveryService(env, service, { fetchImpl } = {}) {
     publicBaseUrl,
     email: { apiKey: env.RESEND_API_KEY.trim(), from: env.RESEND_FROM.trim() },
     fetchImpl,
+    cipher,
   });
 }
 
@@ -511,7 +529,8 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     ? new securityActions.PlanLedger({ unmeteredTenants: ['payments-lab'], usageStore: serviceStore ?? undefined })
     : undefined);
   if (accessStore && plans) accessStore.applyPlanAssignments(plans);
-  const deliveries = buildDeliveryService(env, service, { fetchImpl: deliveryFetch });
+  const atRestCipher = buildAtRestCipher(env, service);
+  const deliveries = buildDeliveryService(env, service, { fetchImpl: deliveryFetch, cipher: atRestCipher });
   const recordAudit = (entry) => {
     try {
       serviceStore?.appendAudit(entry);
@@ -616,7 +635,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
   }));
   // Customer graphs exist only in production: the anonymous LAB demo analyzes fixtures alone.
   const customerGraphs = service.production
-    ? new securityActions.CustomerGraphStore({ dbPath: path.join(service.dataDir, 'graphs.sqlite') })
+    ? new securityActions.CustomerGraphStore({ dbPath: path.join(service.dataDir, 'graphs.sqlite'), cipher: atRestCipher })
     : undefined;
   const runtime = createSecurityActionRuntime({
     customerGraphs,
@@ -627,6 +646,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     jevProvider: buildJudgeProvider(env, service),
     // The anonymous LAB demo keeps analyses in memory: visitors must not fill the disk.
     dbPath: service.production ? path.join(service.dataDir, 'analyses.sqlite') : ':memory:',
+    cipher: atRestCipher,
     plans,
     onAuditEvent: serviceStore
       ? (entry) => {

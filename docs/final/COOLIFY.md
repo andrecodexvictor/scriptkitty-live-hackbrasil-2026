@@ -106,6 +106,15 @@ Regras importantes:
 - **Falha segura:** provedor fora do ar ou resposta inválida resulta em `PENDING_REVIEW`. A avaliação é consultiva, nunca define P0 sozinha e nunca libera merge ou deploy.
 - **Custo:** cada avaliação consome 15 unidades do plano do cliente e uma chamada na sua conta do provedor.
 
+### Cifra dos dados do cliente em disco (obrigatória em `production`)
+
+| Variável | Valor | Observação |
+| --- | --- | --- |
+| `DATA_ENCRYPTION_SECRET` | Segredo no Coolify, 32+ caracteres | Sem ela o servidor não sobe em `production`. Perder o valor torna os dados gravados ilegíveis: guarde uma cópia fora do servidor |
+| `DATA_ENCRYPTION_SECRET_PREVIOUS` | Segredos antigos, separados por vírgula | Só durante uma troca de segredo |
+
+O que é cifrado, o que continua legível e como trocar o segredo estão em [`docs/CIFRA_EM_REPOUSO.md`](../CIFRA_EM_REPOUSO.md).
+
 ### Entregas no Linear e no Slack com aprovação (opcional, só em `production`)
 
 | Variável | Valor | Observação |

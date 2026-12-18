@@ -10,6 +10,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ra
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { type AtRestCipher, type AtRestDatabase, openWith, sealStoredColumns, sealWith } from '../../company-context/dist/index.js';
 import { sanitizeOutput } from '../../adapters/dist/execution-boundary.js';
 import type { FindingTicket } from '../../adapters/dist/finding-ticket.js';
 import { LinearIssuesAdapter } from '../../adapters/dist/linear-issues-adapter.js';
@@ -75,7 +76,11 @@ export interface DeliveryServiceOptions {
   fetchImpl?: typeof fetch;
   now?: () => Date;
   approvalTtlMs?: number;
+  /** When set, the finding text of each delivery is encrypted before it reaches the disk. */
+  cipher?: AtRestCipher;
 }
+
+const deliveryContext = (tenantId: string) => `deliveries/deliveries/${tenantId}`;
 
 interface Row {
   id: string; tenant_id: string; analysis_id: string; path_id: string; fingerprint: string;
@@ -102,9 +107,11 @@ export class DeliveryService {
   private readonly ttlMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly publicBaseUrl: string;
+  private readonly cipher: AtRestCipher | undefined;
   private closed = false;
 
   constructor(private readonly options: DeliveryServiceOptions) {
+    this.cipher = options.cipher;
     if (options.secret.length < 32) throw new Error('INTEGRATIONS_SECRET must contain at least 32 characters.');
     if (!options.dbPath.trim()) throw new Error('The delivery store needs a database path.');
     const base = new URL(options.publicBaseUrl);
@@ -152,6 +159,24 @@ export class DeliveryService {
       );
       CREATE INDEX IF NOT EXISTS deliveries_tenant ON deliveries (tenant_id, created_at);
     `);
+    this.sealStoredDeliveries();
+  }
+
+  private packed(tenantId: string, value: unknown): string {
+    return sealWith(this.cipher, JSON.stringify(value), deliveryContext(tenantId));
+  }
+
+  private unpacked<T>(tenantId: string, stored: string): T {
+    return JSON.parse(openWith(this.cipher, stored, deliveryContext(tenantId))) as T;
+  }
+
+  /** Encrypts deliveries stored before encryption was turned on. Returns how many values were rewritten. */
+  sealStoredDeliveries(): number {
+    const cipher = this.cipher;
+    if (!cipher) return 0;
+    return sealStoredColumns(this.db as unknown as AtRestDatabase, cipher, ['ticket_json', 'results_json'].map((column) => (
+      { table: 'deliveries', column, tenantColumn: 'tenant_id', context: deliveryContext }
+    )));
   }
 
   // ---- customer credentials -------------------------------------------------------------
@@ -232,13 +257,13 @@ export class DeliveryService {
   }
 
   private view(row: Row): DeliveryView {
-    const ticket = JSON.parse(row.ticket_json) as FindingTicket;
+    const ticket = this.unpacked<FindingTicket>(row.tenant_id, row.ticket_json);
     const status = row.status === 'PENDING' ? 'PENDING_HUMAN_APPROVAL' : row.status === 'APPROVED' ? 'SENDING' : row.status;
     return {
       deliveryId: row.id, status: status as DeliveryStatus, targets: JSON.parse(row.targets_json),
       severity: ticket.severity, title: ticket.title, analysisId: row.analysis_id, pathId: row.path_id,
       requestedBy: row.requested_by, createdAt: row.created_at, expiresAt: row.expires_at,
-      decidedAt: row.decided_at, results: JSON.parse(row.results_json),
+      decidedAt: row.decided_at, results: this.unpacked<DeliveryView['results']>(row.tenant_id, row.results_json),
     };
   }
 
@@ -293,14 +318,14 @@ export class DeliveryService {
     const ticket: FindingTicket = { ...input.ticket, footer: DELIVERY_FOOTER };
     const expiresAt = new Date(now.getTime() + this.ttlMs).toISOString();
     this.db.prepare(`INSERT INTO deliveries (id, tenant_id, analysis_id, path_id, fingerprint, ticket_json, targets_json, status,
-      approval_digest, requested_by, created_at, expires_at, decided_at, results_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, NULL, '{}')`)
-      .run(id, input.tenantId, input.analysisId, input.pathId, ticket.fingerprint, JSON.stringify(ticket), targetsJson,
-        this.digest(token), input.principalId, nowIso, expiresAt);
+      approval_digest, requested_by, created_at, expires_at, decided_at, results_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, NULL, ?)`)
+      .run(id, input.tenantId, input.analysisId, input.pathId, ticket.fingerprint, this.packed(input.tenantId, ticket), targetsJson,
+        this.digest(token), input.principalId, nowIso, expiresAt, this.packed(input.tenantId, {}));
 
     const sent = await this.sendApprovalEmail(config.approver_email, id, token, ticket, targets, expiresAt);
     if (!sent.ok) {
       this.db.prepare("UPDATE deliveries SET status = 'FAILED', decided_at = ?, results_json = ? WHERE id = ?")
-        .run(nowIso, JSON.stringify({ approvalEmail: { state: 'ERROR', error: sent.error } }), id);
+        .run(nowIso, this.packed(input.tenantId, { approvalEmail: { state: 'ERROR', error: sent.error } }), id);
       throw new DeliveryError('EMAIL_FAILED', 'The approval email could not be sent; nothing was delivered.');
     }
     return { delivery: this.view(this.load(id)!), alreadyPending: false };
@@ -356,7 +381,7 @@ export class DeliveryService {
     return {
       tenantId: row.tenant_id,
       delivery: this.view(row),
-      ticket: JSON.parse(row.ticket_json),
+      ticket: this.unpacked<FindingTicket>(row.tenant_id, row.ticket_json),
       destinations: { linear: config?.linear_team_id ?? undefined, slack: config?.slack_channel_id ?? undefined },
     };
   }
@@ -371,7 +396,7 @@ export class DeliveryService {
     if (Number(claimed.changes) !== 1) return this.view(this.load(id)!);
     if (decision === 'reject') return this.view(this.load(id)!);
 
-    const ticket = JSON.parse(row.ticket_json) as FindingTicket;
+    const ticket = this.unpacked<FindingTicket>(row.tenant_id, row.ticket_json);
     const targets = JSON.parse(row.targets_json) as DeliveryTarget[];
     const config = this.integrationsRow(row.tenant_id);
     const results: DeliveryView['results'] = {};
@@ -400,7 +425,7 @@ export class DeliveryService {
     }
     const allSent = targets.every((target) => results[target]?.state === 'SENT');
     this.db.prepare('UPDATE deliveries SET status = ?, results_json = ? WHERE id = ?')
-      .run(allSent ? 'SENT' : 'FAILED', JSON.stringify(results), id);
+      .run(allSent ? 'SENT' : 'FAILED', this.packed(row.tenant_id, results), id);
     return this.view(this.load(id)!);
   }
 

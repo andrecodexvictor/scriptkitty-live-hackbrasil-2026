@@ -20,3 +20,10 @@ export * from './billing.js';
 
 export * from './hosted.js';
 export * from './ingress.js';
+export {
+  AT_REST_SECRET_MIN_LENGTH,
+  AtRestError,
+  createAtRestCipher,
+  isSealed,
+  type AtRestCipher,
+} from '../../company-context/dist/index.js';

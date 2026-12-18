@@ -5,5 +5,6 @@
 
 export * from './schemas.js';
 export * from './store.js';
+export * from './at-rest.js';
 
 export * from './incident-journal.js';

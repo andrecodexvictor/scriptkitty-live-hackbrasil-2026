@@ -17,6 +17,7 @@ test('the graph of a GitHub organization is analyzed by a production server, and
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const server = await startPublicDemo({
     PORT: 0, MCP_PORT: 0, CERBERUS_MODE: 'observe', SERVICE_MODE: 'production', SERVICE_DATA_DIR: directory,
+    DATA_ENCRYPTION_SECRET: 'data-encryption-test-secret-with-32-characters',
     MCP_ADMIN_TOKEN: ADMIN_TOKEN, MCP_KEY_HASH_SECRET: 'mcp-hash-test-secret-with-at-least-32-characters',
     MCP_ACCESS_DB_PATH: path.join(directory, 'mcp-access.json'),
   });

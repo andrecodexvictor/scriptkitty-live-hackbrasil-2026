@@ -31,7 +31,7 @@ const optionalGuides = new Map([
   ],
   [
     'security.gate.plan_inventory',
-    'Plan an anti-scan gate for the caller\'s own route inventory. Send inventoryId and routes (path, methods, kind: page|api|machine|health, authenticated). Returns the specification: guarded routes, exemptions, decoys, rollout phases. A proposal only; nothing is applied or stored.',
+    'Plan an anti-scan gate for the caller\'s own route inventory. Send inventoryId and routes (path, methods, kind: page|api|machine|health, authenticated). Returns a summary: how each route is guarded, exemptions, rollout phases. The detection rules are not returned. A proposal only; nothing is applied or stored.',
   ],
   [
     'security.gate.verify_inventory',

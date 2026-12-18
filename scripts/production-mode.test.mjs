@@ -173,8 +173,11 @@ test('production mode analyzes a customer graph over MCP, isolated per tenant; t
   assert.notEqual(planned.result?.isError, true, JSON.stringify(planned).slice(0, 400));
   assert.equal(planned.result.structuredContent.dataSource, 'CUSTOMER_INVENTORY');
   assert.deepEqual(planned.result.structuredContent.spec.exemptPaths, ['/healthz']);
+  // Whole answer, text content included: the rules of the gate stay on the server.
+  assert.doesNotMatch(JSON.stringify(planned), /trapPaths|ladder|ceilingScore|restrictSeconds|wp-login|auth_request/);
   const verified = await call(acme, '/mcp', 'security.gate.verify_inventory', inventory);
   assert.equal(verified.result.structuredContent.status, 'VERIFIED_IN_LAB');
+  assert.doesNotMatch(JSON.stringify(verified), /gateStats|AtRequest/);
   assert.equal(verified.result.structuredContent.specSha256, planned.result.structuredContent.specSha256);
   // The LAB-inventory tools stay closed in production.
   const closed = await api.rpc('/mcp', 'tools/call', { name: 'security.gate.plan', arguments: { inventoryId: 'lab-app' } }, { Authorization: `Bearer ${acme}` });

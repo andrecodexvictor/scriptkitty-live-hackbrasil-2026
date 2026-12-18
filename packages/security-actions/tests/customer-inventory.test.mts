@@ -33,7 +33,7 @@ test('inventory tools are absent unless customer inventories are enabled', (t) =
   assert.equal(runtime.engine.getCapability('security.gate.plan'), undefined);
 });
 
-test('plans a gate for the submitted routes: exemptions, decoys that do not collide, locks', async (t) => {
+test('plans a gate for the submitted routes: exemptions, locks, same result for the same inventory', async (t) => {
   const { call } = setup(t);
   const withEnv = [...routes, { path: '/.env', methods: ['GET'], kind: 'page' }];
   const plan = await call('security.gate.plan_inventory', { inventoryId: 'simpay-back', routes: withEnv });
@@ -44,8 +44,6 @@ test('plans a gate for the submitted routes: exemptions, decoys that do not coll
   assert.equal(plan.stored, false);
   assert.equal(plan.spec.appId, 'simpay-back');
   assert.deepEqual(plan.spec.exemptPaths, ['/healthz', '/webhooks/pix']);
-  assert.equal(plan.spec.trapPaths.includes('/.env'), false, 'a real route is never used as a decoy');
-  assert.equal(plan.spec.issues.some((issue) => issue.code === 'TRAP_COLLISION'), true);
   assert.equal(plan.spec.routes.find((route) => route.path === '/admin/users').challengeAs, 'JSON');
   for (const lock of ['autoApplyAllowed', 'mergeAllowed', 'deployAllowed', 'externalExecution']) assert.equal(plan[lock], false);
   assert.equal(plan.requiresHumanApproval, true);
@@ -65,6 +63,40 @@ test('verifies with synthetic traffic in memory and returns a receipt', async (t
   assert.equal(receipt.externalExecution, false);
   const plan = await call('security.gate.plan_inventory', { inventoryId: 'simpay-back', routes });
   assert.equal(receipt.specSha256, plan.specSha256);
+});
+
+test('the customer never receives the rules of the gate', async (t) => {
+  const { call } = setup(t);
+  // Real scanner paths among the routes: the answer must not say which ones are decoys.
+  const probing = [...routes, ...['/.env', '/actuator/health', '/not-a-decoy'].map((path) => ({ path, methods: ['GET'], kind: 'page' }))];
+  for (const targetMode of ['SUSPECT', 'ALL']) {
+    const plan = await call('security.gate.plan_inventory', { inventoryId: 'simpay-back', routes: probing, targetMode });
+    assert.deepEqual(Object.keys(plan.spec).sort(), [
+      'appId', 'exemptPaths', 'failureMode', 'issues', 'robotPaths', 'rollout', 'routes', 'summaryVersion', 'targetMode',
+    ]);
+    assert.deepEqual(plan.spec.issues, []);
+    const guarded = (path) => {
+      const { path: _, ...rest } = plan.spec.routes.find((route) => route.path === path);
+      return rest;
+    };
+    assert.deepEqual(guarded('/.env'), guarded('/not-a-decoy'));
+
+    const receipt = await call('security.gate.verify_inventory', { inventoryId: 'simpay-back', routes: probing, targetMode });
+    assert.equal('gateStats' in receipt, false);
+    for (const profile of receipt.profiles) {
+      assert.deepEqual(Object.keys(profile).sort(), ['challenged', 'onlySuccess', 'profile', 'restricted']);
+    }
+    const text = JSON.stringify([plan, receipt]);
+    assert.doesNotMatch(text, /trapPaths|ladder|ceilingScore|minScore|restrictSeconds|passTtl|"bits"|wp-login|phpmyadmin|ScanGate\(|auth_request|AtRequest/);
+  }
+});
+
+test('route problems are still reported', async (t) => {
+  const { call } = setup(t);
+  const plan = await call('security.gate.plan_inventory', {
+    inventoryId: 'app', routes: [...routes, routes[0], { path: '/__gate/x', methods: ['GET'], kind: 'page' }],
+  });
+  assert.deepEqual(plan.spec.issues.map((issue) => issue.code).sort(), ['DUPLICATE_ROUTE', 'RESERVED_PATH']);
 });
 
 test('refuses malformed inventories without echoing the received values', async (t) => {
@@ -112,8 +144,8 @@ test('overlapping routes (a static path beside a parameter, one pattern per meth
   const receipt = await call('security.gate.verify_inventory', { inventoryId: 'sobrepostas', routes: overlapping });
   assert.equal(receipt.status, 'VERIFIED_IN_LAB');
   const legitimate = receipt.profiles.find((profile) => profile.profile === 'legitimate');
-  assert.deepEqual(Object.keys(legitimate.statuses), ['200']);
-  assert.equal(legitimate.solvedChallenges, 0);
+  assert.deepEqual(legitimate, { profile: 'legitimate', challenged: false, restricted: false, onlySuccess: true });
+  assert.equal(receipt.profiles.find((profile) => profile.profile === 'scanner').restricted, true);
   assert.ok(Date.now() - started < 5_000);
 });
 

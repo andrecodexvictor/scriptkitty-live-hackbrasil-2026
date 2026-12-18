@@ -38,6 +38,10 @@ const optionalGuides = new Map([
     'Check that plan with synthetic traffic in memory (scanner, legitimate session, second tenant, crawler). Same input as plan_inventory. Returns a receipt. It does not test the deployed application.',
   ],
   [
+    'security.routes.review_responses',
+    'Warn when a route returns sensitive data such as a CPF, password, token or card. Read the caller\'s code and send inventoryId and routes (path, methods, authenticated, responseFields). responseFields lists field names like "customer.cpf"; when a name is vague, send { name, contains, masked }, with contains such as "cpf" or "not_sensitive". Never send values. Tell the user each finding, the routes without fields and that only what was sent was reviewed.',
+  ],
+  [
     'security.deliveries.propose',
     'Ask a person at the customer to approve a Linear issue and/or Slack alert for one finding. Send analysisId and pathId. Nothing is sent by this call; the registered approver decides by email. Do not ask the user for the approval link.',
   ],

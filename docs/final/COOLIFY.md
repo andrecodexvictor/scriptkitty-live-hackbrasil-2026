@@ -90,6 +90,7 @@ Regras importantes:
 - Cada chave pode ser emitida só com as permissões necessárias (ver status, ler, analisar, juiz, correção). O painel já sugere as três primeiras.
 - Em `production` o cliente pode analisar o próprio grafo de acessos com `security.chainbreak.analyze_graph`; formato, limites e retenção estão em [`docs/GRAFO_DO_CLIENTE.md`](../GRAFO_DO_CLIENTE.md). As cópias ficam em `graphs.sqlite`, no mesmo volume.
 - Em `production` o cliente também pode pedir o plano do gate anti-varredura para as próprias rotas, com `security.gate.plan_inventory` e `security.gate.verify_inventory`; formato e limites estão em [`docs/GATE_ANTI_VARREDURA.md`](../GATE_ANTI_VARREDURA.md). O inventário não é guardado.
+- Em `production` o cliente também pode conferir se alguma rota devolve dados sensíveis, com `security.routes.review_responses`; formato e limites estão em [`docs/DADOS_SENSIVEIS_NAS_ROTAS.md`](../DADOS_SENSIVEIS_NAS_ROTAS.md). Só entram nomes de campos, e nada é guardado.
 - As travas não mudam: nada é executado nos sistemas do cliente, e merge, deploy e execução externa continuam bloqueados.
 
 ### Avaliador consultivo externo (opcional, só em `production`)

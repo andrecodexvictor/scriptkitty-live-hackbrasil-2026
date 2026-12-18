@@ -179,6 +179,20 @@ test('production mode analyzes a customer graph over MCP, isolated per tenant; t
   assert.equal(verified.result.structuredContent.status, 'VERIFIED_IN_LAB');
   assert.doesNotMatch(JSON.stringify(verified), /gateStats|AtRequest/);
   assert.equal(verified.result.structuredContent.specSha256, planned.result.structuredContent.specSha256);
+
+  // A route that returns a CPF is reported; a value sent instead of a field name is refused without echo.
+  assert.equal(tools.result.tools.some((tool) => tool.name === 'scriptkitty_routes_review_responses'), true);
+  const review = (responseFields) => call(acme, '/mcp', 'security.routes.review_responses', {
+    inventoryId: 'loja', routes: [{ path: '/api/pedidos/:id', methods: ['GET'], authenticated: true, responseFields }],
+  });
+  const reviewed = await review(['id', 'total', 'cliente.cpf']);
+  assert.equal(reviewed.result.structuredContent.status, 'EXPOSURE_FOUND');
+  assert.equal(reviewed.result.structuredContent.findings[0].field, 'cliente.cpf');
+  assert.equal(reviewed.result.structuredContent.stored, false);
+  const refusedValue = await review(['111.444.777-35']);
+  assert.equal(refusedValue.result?.isError ?? Boolean(refusedValue.error), true);
+  assert.doesNotMatch(JSON.stringify(refusedValue), /111\.444/);
+
   // The LAB-inventory tools stay closed in production.
   const closed = await api.rpc('/mcp', 'tools/call', { name: 'security.gate.plan', arguments: { inventoryId: 'lab-app' } }, { Authorization: `Bearer ${acme}` });
   assert.equal(closed.status, 403);
@@ -189,6 +203,7 @@ test('production mode analyzes a customer graph over MCP, isolated per tenant; t
   const labTools = await (await labApi.rpc('/agent/mcp', 'tools/list', {})).json();
   assert.equal(labTools.result.tools.some((tool) => tool.name.includes('analyze_graph')), false);
   assert.equal(labTools.result.tools.some((tool) => tool.name.includes('inventory')), false);
+  assert.equal(labTools.result.tools.some((tool) => tool.name.includes('review_responses')), false);
   const labCall = await labApi.rpc('/mcp', 'tools/call', { name: 'security.chainbreak.analyze_graph', arguments: { graphId: 'x', graph } });
   assert.equal(labCall.status, 403);
 });

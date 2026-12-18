@@ -8,6 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { type AtRestCipher, type AtRestDatabase, openWith, sealStoredColumns, sealWith } from './at-rest.js';
 import {
   DecisionHistoryEntrySchema,
   evaluateFactoryDeliveryEligibility,
@@ -56,7 +57,22 @@ export class TenantIsolationError extends CompanyContextError {
 export interface CompanyBrainStoreOptions {
   dbPath?: string;
   now?: () => string;
+  /** When set, every payload column is encrypted before it reaches the disk. */
+  cipher?: AtRestCipher;
 }
+
+const PAYLOAD_TABLES = [
+  'security_analyses',
+  'chainbreak_evidence',
+  'adjudication_results',
+  'remediation_specs',
+  'policy_snapshots',
+  'decision_history',
+  'factory_delivery_evaluations',
+] as const;
+type PayloadTable = (typeof PAYLOAD_TABLES)[number];
+
+const payloadContext = (table: PayloadTable, tenantId: string) => `analyses/${table}/${tenantId}`;
 
 export interface IdempotencyLookupParams {
   fixtureId: string;
@@ -164,6 +180,7 @@ export class CompanyBrainStore {
   private readonly db: DatabaseSync;
   private readonly nowFn: () => string;
   private readonly stmtCache = new Map<string, CachedStatement>();
+  private readonly cipher: AtRestCipher | undefined;
   private closed = false;
 
   constructor(options: CompanyBrainStoreOptions = {}) {
@@ -176,7 +193,37 @@ export class CompanyBrainStore {
     this.db = new DatabaseSync(dbPath, {
       enableForeignKeyConstraints: true,
     });
+    this.cipher = options.cipher;
     this.initializeSchema();
+    this.sealStoredPayloads();
+  }
+
+  private pack(table: PayloadTable, tenantId: string, value: unknown): string {
+    return sealWith(this.cipher, JSON.stringify(value), payloadContext(table, tenantId));
+  }
+
+  private unpack(table: PayloadTable, tenantId: string, stored: string): string {
+    return openWith(this.cipher, stored, payloadContext(table, tenantId));
+  }
+
+  /**
+   * Encrypts payloads written before encryption was turned on, or sealed by a previous key.
+   * Returns how many were rewritten; 0 without a cipher.
+   */
+  sealStoredPayloads(): number {
+    this.assertOpen();
+    const cipher = this.cipher;
+    if (!cipher) return 0;
+    return sealStoredColumns(
+      this.db as unknown as AtRestDatabase,
+      cipher,
+      PAYLOAD_TABLES.map((table) => ({
+        table,
+        column: 'payload_json',
+        tenantColumn: 'tenant_id',
+        context: (tenantId: string) => payloadContext(table, tenantId),
+      }))
+    );
   }
 
   private assertOpen(): void {
@@ -466,7 +513,7 @@ export class CompanyBrainStore {
         fullEntry.sourceRef,
         fullEntry.correlationId ?? null,
         createdAt,
-        JSON.stringify(fullEntry)
+        this.pack('decision_history', authTenantId, fullEntry)
       );
 
     return {
@@ -563,7 +610,7 @@ export class CompanyBrainStore {
       if (existingByIdempotency) {
         if (existingByIdempotency.analysis_id === analysis.analysisId) {
           return JSON.parse(
-            existingByIdempotency.payload_json
+            this.unpack('security_analyses', tenantId, existingByIdempotency.payload_json)
           ) as StoredSecurityAnalysis;
         }
         throw new CompanyContextError(
@@ -579,7 +626,7 @@ export class CompanyBrainStore {
         | undefined;
 
       if (existingById) {
-        return JSON.parse(existingById.payload_json) as StoredSecurityAnalysis;
+        return JSON.parse(this.unpack('security_analyses', tenantId, existingById.payload_json)) as StoredSecurityAnalysis;
       }
 
       try {
@@ -599,7 +646,7 @@ export class CompanyBrainStore {
           sourceRef,
           analysis.startedAt,
           now,
-          JSON.stringify(analysis)
+          this.pack('security_analyses', tenantId, analysis)
         );
       } catch (insertError) {
         if (isUniqueConstraintError(insertError)) {
@@ -612,7 +659,7 @@ export class CompanyBrainStore {
           if (racedByIdempotency) {
             if (racedByIdempotency.analysis_id === analysis.analysisId) {
               return JSON.parse(
-                racedByIdempotency.payload_json
+                this.unpack('security_analyses', tenantId, racedByIdempotency.payload_json)
               ) as StoredSecurityAnalysis;
             }
             throw new CompanyContextError(
@@ -626,7 +673,7 @@ export class CompanyBrainStore {
             | { payload_json: string }
             | undefined;
           if (racedById) {
-            return JSON.parse(racedById.payload_json) as StoredSecurityAnalysis;
+            return JSON.parse(this.unpack('security_analyses', tenantId, racedById.payload_json)) as StoredSecurityAnalysis;
           }
         }
         throw insertError;
@@ -648,7 +695,7 @@ export class CompanyBrainStore {
           ev.contentSha256.toLowerCase(),
           ev.verified ? 1 : 0,
           ev.createdAt,
-          JSON.stringify(ev)
+          this.pack('chainbreak_evidence', tenantId, ev)
         );
       }
 
@@ -666,7 +713,7 @@ export class CompanyBrainStore {
           spec.pathId,
           spec.violatedPolicyId,
           spec.createdAt,
-          JSON.stringify(spec)
+          this.pack('remediation_specs', tenantId, spec)
         );
       }
 
@@ -712,7 +759,7 @@ export class CompanyBrainStore {
        WHERE tenant_id = ? AND idempotency_key = ?`
     ).get(tenantId, key) as { payload_json: string } | undefined;
 
-    return row ? (JSON.parse(row.payload_json) as StoredSecurityAnalysis) : null;
+    return row ? (JSON.parse(this.unpack('security_analyses', tenantId, row.payload_json)) as StoredSecurityAnalysis) : null;
   }
 
   /**
@@ -739,7 +786,7 @@ export class CompanyBrainStore {
         `Cross-tenant access denied for analysisId '${analysisId}'`
       );
     }
-    return JSON.parse(row.payload_json) as StoredSecurityAnalysis;
+    return JSON.parse(this.unpack('security_analyses', tenantId, row.payload_json)) as StoredSecurityAnalysis;
   }
 
   getAnalysisOrThrow(
@@ -768,12 +815,12 @@ export class CompanyBrainStore {
       const rows = this.prepareStmt(
         `SELECT payload_json FROM security_analyses WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`
       ).all(tenantId, limit, offset) as Array<{ payload_json: string }>;
-      return rows.map((r) => JSON.parse(r.payload_json) as StoredSecurityAnalysis);
+      return rows.map((r) => JSON.parse(this.unpack('security_analyses', tenantId, r.payload_json)) as StoredSecurityAnalysis);
     }
     const rows = this.prepareStmt(
       `SELECT payload_json FROM security_analyses WHERE tenant_id = ? ORDER BY created_at DESC`
     ).all(tenantId) as Array<{ payload_json: string }>;
-    return rows.map((r) => JSON.parse(r.payload_json) as StoredSecurityAnalysis);
+    return rows.map((r) => JSON.parse(this.unpack('security_analyses', tenantId, r.payload_json)) as StoredSecurityAnalysis);
   }
 
   /**
@@ -860,7 +907,7 @@ export class CompanyBrainStore {
           ev.contentSha256.toLowerCase(),
           ev.verified ? 1 : 0,
           ev.createdAt,
-          JSON.stringify(ev)
+          this.pack('chainbreak_evidence', tenantId, ev)
         );
       }
       return validated;
@@ -887,7 +934,7 @@ export class CompanyBrainStore {
         `Cross-tenant access denied for evidenceId '${evidenceId}'`
       );
     }
-    return JSON.parse(row.payload_json) as StoredChainBreakEvidence;
+    return JSON.parse(this.unpack('chainbreak_evidence', tenantId, row.payload_json)) as StoredChainBreakEvidence;
   }
 
   getEvidenceForAnalysis(
@@ -909,7 +956,7 @@ export class CompanyBrainStore {
        ORDER BY created_at ASC`
     ).all(tenantId, analysisId) as Array<{ payload_json: string }>;
     return rows.map(
-      (r) => JSON.parse(r.payload_json) as StoredChainBreakEvidence
+      (r) => JSON.parse(this.unpack('chainbreak_evidence', tenantId, r.payload_json)) as StoredChainBreakEvidence
     );
   }
 
@@ -972,7 +1019,7 @@ export class CompanyBrainStore {
           adjudication.riskRecommendation,
           sourceRef,
           adjudication.timestamp,
-          JSON.stringify(adjudication)
+          this.pack('adjudication_results', tenantId, adjudication)
         );
 
       this.appendDecisionHistoryInternal(tenantId, {
@@ -1017,7 +1064,7 @@ export class CompanyBrainStore {
        ORDER BY created_at DESC`
     ).all(tenantId, analysisId) as Array<{ payload_json: string }>;
     return rows.map(
-      (r) => JSON.parse(r.payload_json) as StoredAdjudicationResult
+      (r) => JSON.parse(this.unpack('adjudication_results', tenantId, r.payload_json)) as StoredAdjudicationResult
     );
   }
 
@@ -1069,7 +1116,7 @@ export class CompanyBrainStore {
           spec.pathId,
           spec.violatedPolicyId,
           spec.createdAt,
-          JSON.stringify(spec)
+          this.pack('remediation_specs', tenantId, spec)
         );
 
       this.appendDecisionHistoryInternal(tenantId, {
@@ -1115,7 +1162,7 @@ export class CompanyBrainStore {
        ORDER BY created_at ASC`
     ).all(tenantId, analysisId) as Array<{ payload_json: string }>;
     return rows.map(
-      (r) => JSON.parse(r.payload_json) as StoredRemediationSpec
+      (r) => JSON.parse(this.unpack('remediation_specs', tenantId, r.payload_json)) as StoredRemediationSpec
     );
   }
 
@@ -1140,7 +1187,7 @@ export class CompanyBrainStore {
       | undefined;
 
     return row
-      ? (JSON.parse(row.payload_json) as StoredRemediationSpec)
+      ? (JSON.parse(this.unpack('remediation_specs', tenantId, row.payload_json)) as StoredRemediationSpec)
       : null;
   }
 
@@ -1189,7 +1236,7 @@ export class CompanyBrainStore {
 
       if (existing) {
         if (existing.content_sha256 === contentSha256) {
-          return JSON.parse(existing.payload_json) as PolicySnapshotRecord & {
+          return JSON.parse(this.unpack('policy_snapshots', tenantId, existing.payload_json)) as PolicySnapshotRecord & {
             contentSha256: string;
             createdAt: string;
           };
@@ -1212,7 +1259,7 @@ export class CompanyBrainStore {
           record.sourceRef,
           contentSha256,
           createdAt,
-          JSON.stringify(record)
+          this.pack('policy_snapshots', tenantId, record)
         );
 
       this.appendDecisionHistoryInternal(tenantId, {
@@ -1254,7 +1301,7 @@ export class CompanyBrainStore {
       | undefined;
 
     return row
-      ? (JSON.parse(row.payload_json) as PolicySnapshotRecord & {
+      ? (JSON.parse(this.unpack('policy_snapshots', tenantId, row.payload_json)) as PolicySnapshotRecord & {
           contentSha256: string;
           createdAt: string;
         })
@@ -1324,7 +1371,7 @@ export class CompanyBrainStore {
         payload_json: string;
       }>;
       return rows.map((r) => ({
-        ...(JSON.parse(r.payload_json) as DecisionHistoryEntry & {
+        ...(JSON.parse(this.unpack('decision_history', tenantId, r.payload_json)) as DecisionHistoryEntry & {
           decisionId: string;
           createdAt: string;
         }),
@@ -1346,7 +1393,7 @@ export class CompanyBrainStore {
           ).all(tenantId)
     ) as Array<{ seq: number; payload_json: string }>;
     return rows.map((r) => ({
-      ...(JSON.parse(r.payload_json) as DecisionHistoryEntry & {
+      ...(JSON.parse(this.unpack('decision_history', tenantId, r.payload_json)) as DecisionHistoryEntry & {
         decisionId: string;
         createdAt: string;
       }),
@@ -1399,7 +1446,7 @@ export class CompanyBrainStore {
           result.blockReason,
           params.sourceRef,
           result.checkedAt,
-          JSON.stringify({ evaluationId, ...result })
+          this.pack('factory_delivery_evaluations', tenantId, { evaluationId, ...result })
         );
 
       this.appendDecisionHistoryInternal(tenantId, {
@@ -1440,7 +1487,7 @@ export class CompanyBrainStore {
     ).all(tenantId) as Array<{ payload_json: string }>;
     return rows.map(
       (r) =>
-        JSON.parse(r.payload_json) as FactoryDeliveryEligibilityResult & {
+        JSON.parse(this.unpack('factory_delivery_evaluations', tenantId, r.payload_json)) as FactoryDeliveryEligibilityResult & {
           evaluationId: string;
         }
     );

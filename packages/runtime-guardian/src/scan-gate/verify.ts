@@ -12,6 +12,7 @@ import { canonicalStringify, computeMerkleRoot, sha256 } from '../audit-logger.j
 import { solveChallenge } from './levels.js';
 import { ScanGate, type GateDecision, type ScanGateStats } from './gate.js';
 import type { GateSpec } from './plan.js';
+import { exampleRequestPath, suffixServedRoutes } from './route-template.js';
 import type { GateSubject } from './subject.js';
 
 export type GateProfile = 'scanner' | 'legitimate' | 'other-tenant' | 'crawler' | 'solver';
@@ -58,13 +59,13 @@ interface Probe {
   path: string;
 }
 
-/** Concrete request paths for the spec's routes (":id" becomes "1"). */
+/** Concrete request paths for the spec's routes (":id" becomes "1", a literal ending such as ".sql" stays). */
 function routeProbes(spec: GateSpec, kinds: ReadonlyArray<string>): Probe[] {
   return spec.routes
     .filter((r) => kinds.includes(r.kind))
     .map((r) => ({
       method: r.methods.includes('GET') ? 'GET' : r.methods[0] ?? 'GET',
-      path: r.path.replace(/:[^/]+/g, '1'),
+      path: exampleRequestPath(r.path),
     }));
 }
 
@@ -95,6 +96,8 @@ function routeStatus(spec: GateSpec, method: string, path: string): number {
 
 class LabClient {
   readonly outcome: GateProfileOutcome;
+  /** Decoys look like a 200 to the client, so they are counted apart from the statuses. */
+  decoys = 0;
   pass: string | undefined;
 
   constructor(
@@ -143,7 +146,10 @@ class LabClient {
   private statusFor(decision: GateDecision, probe: Probe): number {
     if (decision.action === 'RESTRICT') return 429;
     if (decision.action === 'CHALLENGE') return 403;
-    if (decision.action === 'DECOY') return 200;
+    if (decision.action === 'DECOY') {
+      this.decoys += 1;
+      return 200;
+    }
     const status = routeStatus(this.spec, probe.method, probe.path.split('?')[0] ?? '/');
     this.gate.record(this.subject, probe.path, status);
     return status;
@@ -175,6 +181,7 @@ export function verifyScanGate(spec: GateSpec): GateVerification {
     trapPaths: spec.trapPaths,
     robotPaths: spec.robotPaths,
     exemptPaths: spec.exemptPaths,
+    servedRoutes: suffixServedRoutes(spec.routes),
     restrictMs: spec.restrictSeconds * 1000,
     now: () => clock.now,
   });
@@ -235,9 +242,9 @@ export function verifyScanGate(spec: GateSpec): GateVerification {
     { id: 'scanner-restricted', description: 'The scanner reached the ceiling and was restricted (429).', passed: s.restrictedAtRequest !== null },
     { id: 'scanner-contained', description: 'After the restriction the scanner received no success response, decoys included.', passed: s.successesAfterRestriction === 0 },
     { id: 'decoys-served', description: 'Scanner-only paths returned a decoy instead of reaching the application.', passed: !enforcing || gate.stats().traps >= Math.min(3, spec.trapPaths.length) },
-    { id: 'legitimate-unaffected', description: 'The legitimate session only received success responses.', passed: okOnly(legitimate.outcome) },
-    { id: 'tenant-isolated', description: 'The second tenant only received success responses.', passed: okOnly(otherTenant.outcome) },
-    { id: 'crawler-unaffected', description: 'The crawler read robots, sitemap and llms files and the pages without challenge or restriction.', passed: crawler.outcome.firstChallengeAtRequest === null && crawler.outcome.restrictedAtRequest === null },
+    { id: 'legitimate-unaffected', description: 'The legitimate session only received success responses.', passed: okOnly(legitimate.outcome) && legitimate.decoys === 0 },
+    { id: 'tenant-isolated', description: 'The second tenant only received success responses.', passed: okOnly(otherTenant.outcome) && otherTenant.decoys === 0 },
+    { id: 'crawler-unaffected', description: 'The crawler read robots, sitemap and llms files and the pages without challenge or restriction.', passed: crawler.outcome.firstChallengeAtRequest === null && crawler.outcome.restrictedAtRequest === null && crawler.decoys === 0 },
     { id: 'solution-accepted', description: 'A correct proof of work earned a pass that the next request accepted.', passed: first?.ok === true && afterPass >= 200 && afterPass < 300 },
     { id: 'replay-rejected', description: 'Submitting the same solution twice was rejected.', passed: replay?.ok === false && replay.reason === 'REPLAYED' },
     { id: 'pass-bound-to-agent', description: 'The pass did not work for another user agent.', passed: otherAgent !== undefined && otherAgent.reason !== 'PASS_TOKEN' },

@@ -12,6 +12,7 @@
 
 import { createHash, createHmac } from 'node:crypto';
 import { challengeTtlMs, GATE_CEILING_SCORE, GATE_LEVELS, levelForScore, solutionValid } from './levels.js';
+import { routeTemplateMatcher } from './route-template.js';
 import { DecayingScores } from './score.js';
 import {
   DEFAULT_ROBOT_PATHS,
@@ -21,6 +22,7 @@ import {
   GATE_RESERVED_PREFIX,
   isScannerAgent,
   isTrapPath,
+  matchesPrefix,
   matchesRoute,
   normalizePath,
   statusPoints,
@@ -40,6 +42,8 @@ export interface ScanGateOptions {
   mode?: ScanGateMode;
   trapPaths?: readonly string[];
   trapSuffixes?: readonly string[];
+  /** Real routes, as templates ("/exports/:id.sql"), that a trap suffix must not catch. Trap paths still win. */
+  servedRoutes?: readonly string[];
   robotPaths?: readonly string[];
   /** Webhooks, health checks and machine APIs: never scored, never challenged. */
   exemptPaths?: readonly string[];
@@ -115,6 +119,7 @@ export class ScanGate {
   private readonly now: () => number;
   private readonly trapPaths: readonly string[];
   private readonly trapSuffixes: readonly string[];
+  private readonly isServedRoute: (path: string) => boolean;
   private readonly robotPaths: readonly string[];
   private readonly exemptPaths: readonly string[];
   private readonly allowlist;
@@ -136,6 +141,7 @@ export class ScanGate {
     this.now = options.now ?? Date.now;
     this.trapPaths = options.trapPaths ?? DEFAULT_TRAP_PATHS;
     this.trapSuffixes = options.trapSuffixes ?? DEFAULT_TRAP_SUFFIXES;
+    this.isServedRoute = routeTemplateMatcher(options.servedRoutes ?? []);
     this.robotPaths = options.robotPaths ?? DEFAULT_ROBOT_PATHS;
     this.exemptPaths = options.exemptPaths ?? [];
     this.allowlist = options.allowlistCidrs?.length ? buildCidrList(options.allowlistCidrs) : undefined;
@@ -147,7 +153,7 @@ export class ScanGate {
   inspect(request: GateRequest): GateDecision {
     const path = normalizePath(request.path);
     if (path.startsWith(GATE_RESERVED_PREFIX)) return this.result('PASS', 'GATE_ENDPOINT', 0);
-    const trap = isTrapPath(path, this.trapPaths, this.trapSuffixes);
+    const trap = this.isTrap(path);
     // A trap under an exempt route ("/health/.env") is still a trap.
     if (!trap && matchesRoute(path, this.exemptPaths)) return this.result('PASS', 'EXEMPT', 0);
     if (!trap && matchesRoute(path, this.robotPaths)) return this.result('PASS', 'ROBOT', 0);
@@ -192,7 +198,7 @@ export class ScanGate {
   /** Scores what the response revealed: 404/405/400 and enumeration bursts. */
   record(subject: GateSubject, path: string, status: number): number {
     const normalized = normalizePath(path);
-    if (!isTrapPath(normalized, this.trapPaths, this.trapSuffixes) &&
+    if (!this.isTrap(normalized) &&
       (matchesRoute(normalized, this.exemptPaths) || matchesRoute(normalized, this.robotPaths))) return 0;
     const keys = subjectKeys(this.key, subject);
     if (inCidrList(this.allowlist, keys.address) || !this.scores.hasRoomFor(keys.scoreKey)) return 0;
@@ -262,6 +268,12 @@ export class ScanGate {
     }
     this.counters.challenges += 1;
     return { ...this.result('CHALLENGE', 'AT_CAPACITY', 0), level: 1, challenge: this.issueChallenge(keys, 1) };
+  }
+
+  /** A catalog path is always a trap; a suffix is one only where the application serves no route. */
+  private isTrap(path: string): boolean {
+    if (!isTrapPath(path, this.trapPaths, this.trapSuffixes)) return false;
+    return matchesPrefix(path, this.trapPaths) || !this.isServedRoute(path);
   }
 
   private result(recommendedAction: GateAction, reason: GateReason, score: number): GateDecision {

@@ -48,7 +48,7 @@ A ordem de ativação recomendada é `OBSERVE` por 24 h, depois `SUSPECT` e, só
 - `security.gate.plan` lê o inventário de rotas e devolve a especificação:
   - rotas protegidas e modo;
   - isenções (rotas de máquina e health checks);
-  - iscas que não colidem com rotas reais;
+  - iscas que não colidem com rotas reais. Uma rota declarada que termina em sufixo de isca (`/export.sql`, `/exports/:id.sql`) ou em parâmetro livre (`/arquivos/:nome`) chega à aplicação; o mesmo sufixo em caminho não declarado continua isca. Uma rota só de parâmetros (`/:slug`) não conta, porque desligaria as iscas por sufixo em toda a raiz;
   - escada, fases e trechos de configuração (Node e nginx `auth_request`).
 - `security.gate.verify` recalcula a especificação no servidor e roda tráfego sintético em memória, com relógio fixo. Os perfis são scanner, sessão legítima, outro tenant, robô de busca e um cliente que resolve o desafio.
   - O resultado é `VERIFIED_IN_LAB` só quando o scanner é desafiado e depois restrito, e os outros perfis recebem respostas de sucesso.

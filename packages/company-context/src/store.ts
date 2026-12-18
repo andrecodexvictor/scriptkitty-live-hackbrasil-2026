@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { type AtRestCipher, type AtRestDatabase, openWith, sealStoredColumns, sealWith } from './at-rest.js';
+import { type AtRestCipher, type AtRestDatabase, openWith, scrubFreePages, sealStoredColumns, sealWith } from './at-rest.js';
 import {
   DecisionHistoryEntrySchema,
   evaluateFactoryDeliveryEligibility,
@@ -1513,6 +1513,37 @@ export class CompanyBrainStore {
       ),
       decisionHistory: this.getDecisionHistory(tenantId, analysisId),
     };
+  }
+
+  /**
+   * Retention: removes, for every tenant, the analyses created before `cutoffIso` and everything
+   * derived from them (evidence, evaluations, remediation specs, decisions, delivery evaluations).
+   * Policy snapshots hold no customer content and stay. Returns how many rows left each table.
+   */
+  purgeBefore(cutoffIso: string): Record<string, number> {
+    this.assertOpen();
+    if (Number.isNaN(Date.parse(cutoffIso))) {
+      throw new CompanyContextError('VALIDATION_ERROR', 'purgeBefore needs an ISO date');
+    }
+    const expired = 'SELECT analysis_id FROM security_analyses WHERE created_at < ?';
+    const removed = this.runInTransaction(() => {
+      const counts: Record<string, number> = {};
+      const run = (table: string, where: string, ...params: string[]) => {
+        counts[table] = Number(this.db.prepare(`DELETE FROM ${table} WHERE ${where}`).run(...params).changes);
+      };
+      for (const table of [
+        'chainbreak_evidence', 'adjudication_results', 'remediation_specs',
+        'decision_history', 'factory_delivery_evaluations',
+      ]) {
+        run(table, `analysis_id IN (${expired}) OR created_at < ?`, cutoffIso, cutoffIso);
+      }
+      run('security_analyses', 'created_at < ?', cutoffIso);
+      return counts;
+    });
+    if (Object.values(removed).some((count) => count > 0)) {
+      scrubFreePages(this.db as unknown as AtRestDatabase);
+    }
+    return removed;
   }
 
   getStorageMetrics(): {

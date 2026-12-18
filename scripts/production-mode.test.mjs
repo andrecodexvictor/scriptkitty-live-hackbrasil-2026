@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { startPublicDemo } from './serve-public-demo.mjs';
+import { purgeExpired, retentionDays, startPublicDemo } from './serve-public-demo.mjs';
 
 const ADMIN_TOKEN = 'admin-test-token-with-at-least-32-characters';
 const HASH_SECRET = 'mcp-hash-test-secret-with-at-least-32-characters';
@@ -693,4 +693,33 @@ test('a visitor subscribes on the site, pays through Asaas, and loses access onl
   t.after(plain.close);
   assert.doesNotMatch(await (await fetch(client(plain.port).origin + '/assinar')).text(), /name="documento"/);
   assert.equal((await fetch(client(plain.port).origin + '/api/billing/asaas', { method: 'POST', headers: { 'asaas-access-token': WEBHOOK_TOKEN } })).status, 404);
+});
+
+test('retention is off unless DATA_RETENTION_DAYS is set, refuses bad values and deletes by cutoff', async (t) => {
+  const production = { production: true };
+  assert.equal(retentionDays({}, production), null);
+  assert.equal(retentionDays({ DATA_RETENTION_DAYS: '10' }, { production: false }), null);
+  assert.equal(retentionDays({ DATA_RETENTION_DAYS: ' 10 ' }, production), 10);
+  for (const bad of ['0', '-3', '1.5', 'dez', '99999']) {
+    assert.throws(() => retentionDays({ DATA_RETENTION_DAYS: bad }, production), /DATA_RETENTION_DAYS/);
+  }
+  const { env } = environment(t);
+  await assert.rejects(startPublicDemo({ ...env, DATA_RETENTION_DAYS: 'dez' }), /DATA_RETENTION_DAYS/);
+
+  const cutoffs = [];
+  const lines = [];
+  const result = purgeExpired({
+    days: 10,
+    now: () => new Date('2026-12-18T00:00:00.000Z'),
+    store: { purgeBefore: (cutoff) => { cutoffs.push(cutoff); return { security_analyses: 2, chainbreak_evidence: 5, decision_history: 1 }; } },
+    customerGraphs: { purgeAllBefore: (cutoff) => { cutoffs.push(cutoff); return 3; } },
+    deliveries: { purgeBefore: (cutoff) => { cutoffs.push(cutoff); return 4; } },
+    log: (...parts) => lines.push(parts.join(' ')),
+  });
+  assert.deepEqual(result, { cutoff: '2026-12-08T00:00:00.000Z', analyses: 2, derived: 6, graphs: 3, deliveries: 4 });
+  assert.deepEqual(cutoffs, Array(3).fill('2026-12-08T00:00:00.000Z'));
+  assert.equal(lines.length, 1);
+
+  const demo = await startPublicDemo({ ...env, DATA_RETENTION_DAYS: '10' });
+  await demo.close();
 });

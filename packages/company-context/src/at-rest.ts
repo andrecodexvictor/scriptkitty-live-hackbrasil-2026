@@ -160,8 +160,8 @@ export function sealStoredColumns(db: AtRestDatabase, cipher: AtRestCipher, colu
   return rewritten;
 }
 
-/** Removes the plain copies left in free pages and in the write-ahead log after a rewrite. */
-function scrubFreePages(db: AtRestDatabase): void {
+/** Removes the copies left in free pages and in the write-ahead log after a rewrite or a delete. */
+export function scrubFreePages(db: AtRestDatabase): void {
   db.exec('PRAGMA secure_delete = ON');
   db.exec('VACUUM');
   try {

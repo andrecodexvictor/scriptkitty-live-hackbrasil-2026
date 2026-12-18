@@ -58,6 +58,33 @@ export function buildAtRestCipher(env, service) {
   return securityActions.createAtRestCipher({ secret, previousSecrets });
 }
 
+// Retention: with DATA_RETENTION_DAYS set, production deletes graphs, analyses and deliveries older
+// than that many days, for every customer, whatever the plan's history says. Unset keeps today's
+// behaviour (only the plan's history applies, and only to stored graphs).
+export function retentionDays(env, service) {
+  const raw = env.DATA_RETENTION_DAYS?.trim();
+  if (!service.production || !raw) return null;
+  const days = Number(raw);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) {
+    throw new Error('DATA_RETENTION_DAYS precisa ser um número inteiro de dias entre 1 e 3650');
+  }
+  return days;
+}
+
+// Deletes what is older than the retention period. Logs counts only, never content.
+export function purgeExpired({ days, now = () => new Date(), store, customerGraphs, deliveries, log = console.log }) {
+  const cutoff = new Date(now().getTime() - days * 86_400_000).toISOString();
+  const analyses = store.purgeBefore(cutoff);
+  const removed = {
+    analyses: analyses.security_analyses ?? 0,
+    derived: Object.entries(analyses).reduce((sum, [table, count]) => sum + (table === 'security_analyses' ? 0 : count), 0),
+    graphs: customerGraphs?.purgeAllBefore(cutoff) ?? 0,
+    deliveries: deliveries?.purgeBefore(cutoff) ?? 0,
+  };
+  if (Object.values(removed).some((count) => count > 0)) log('retention_purge', JSON.stringify({ cutoff, ...removed }));
+  return { cutoff, ...removed };
+}
+
 // The advisory judge is simulated unless production has a provider key. The anonymous LAB demo
 // never calls an external provider: visitors must not spend the operator's credits.
 export function buildJudgeProvider(env = process.env, { production = false } = {}) {
@@ -530,6 +557,7 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
     : undefined);
   if (accessStore && plans) accessStore.applyPlanAssignments(plans);
   const atRestCipher = buildAtRestCipher(env, service);
+  const keepDays = retentionDays(env, service);
   const deliveries = buildDeliveryService(env, service, { fetchImpl: deliveryFetch, cipher: atRestCipher });
   const recordAudit = (entry) => {
     try {
@@ -656,8 +684,23 @@ export async function startPublicDemo(env = process.env, { deliveryFetch } = {})
       : undefined,
   });
 
+  let retentionSweep;
+  if (keepDays !== null) {
+    const sweep = () => {
+      try {
+        purgeExpired({ days: keepDays, store: runtime.store, customerGraphs, deliveries });
+      } catch (error) {
+        console.error('retention_purge_failed', error?.message ?? error);
+      }
+    };
+    sweep();
+    retentionSweep = setInterval(sweep, 6 * 3_600_000);
+    retentionSweep.unref();
+  }
+
   let mcp, agents, server;
   const close = async () => {
+    clearInterval(retentionSweep);
 
     if (server?.listening) {
       const stopped = once(server, 'close');

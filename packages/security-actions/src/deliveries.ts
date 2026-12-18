@@ -10,7 +10,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ra
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type AtRestCipher, type AtRestDatabase, openWith, sealStoredColumns, sealWith } from '../../company-context/dist/index.js';
+import { type AtRestCipher, type AtRestDatabase, openWith, scrubFreePages, sealStoredColumns, sealWith } from '../../company-context/dist/index.js';
 import { sanitizeOutput } from '../../adapters/dist/execution-boundary.js';
 import type { FindingTicket } from '../../adapters/dist/finding-ticket.js';
 import { LinearIssuesAdapter } from '../../adapters/dist/linear-issues-adapter.js';
@@ -274,6 +274,18 @@ export class DeliveryService {
     this.db.prepare("UPDATE deliveries SET status = 'EXPIRED', decided_at = ? WHERE id = ? AND status = 'PENDING' AND expires_at <= ?")
       .run(nowIso, id, nowIso);
     return this.db.prepare('SELECT * FROM deliveries WHERE id = ?').get(id) as Row | undefined;
+  }
+
+  /**
+   * Retention: removes every tenant's deliveries created before `cutoffIso`, with the finding they
+   * carry. One still waiting for a valid approval link is kept until it is decided or expires.
+   */
+  purgeBefore(cutoffIso: string): number {
+    const removed = Number(this.db
+      .prepare("DELETE FROM deliveries WHERE created_at < ? AND NOT (status = 'PENDING' AND expires_at > ?)")
+      .run(cutoffIso, this.now().toISOString()).changes);
+    if (removed > 0) scrubFreePages(this.db as unknown as AtRestDatabase);
+    return removed;
   }
 
   get(tenantId: string, id: string): DeliveryView | null {

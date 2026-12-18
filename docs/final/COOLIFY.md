@@ -112,6 +112,7 @@ Regras importantes:
 | --- | --- | --- |
 | `DATA_ENCRYPTION_SECRET` | Segredo no Coolify, 32+ caracteres | Sem ela o servidor não sobe em `production`. Perder o valor torna os dados gravados ilegíveis: guarde uma cópia fora do servidor |
 | `DATA_ENCRYPTION_SECRET_PREVIOUS` | Segredos antigos, separados por vírgula | Só durante uma troca de segredo |
+| `DATA_RETENTION_DAYS` | Dias, inteiro de 1 a 3650 | Apaga análises, grafos e entregas mais antigos que o prazo, de todos os clientes, na subida e a cada 6 horas. Vale acima do histórico do plano. Vazia: desligada. Ver `docs/ELIMINACAO_POR_PRAZO.md` |
 
 O que é cifrado, o que continua legível e como trocar o segredo estão em [`docs/CIFRA_EM_REPOUSO.md`](../CIFRA_EM_REPOUSO.md).
 

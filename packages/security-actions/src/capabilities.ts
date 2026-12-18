@@ -45,6 +45,7 @@ import {
 } from './customer-graphs.js';
 import { DeliveryError, type DeliveryService } from './deliveries.js';
 import { CustomerGatePlanSchema, CustomerGateProfileSchema, summarizeGatePlan, summarizeGateProfiles } from './gate-summary.js';
+import { RESPONSE_REVIEW_LIMITS, ResponseReviewSchema, ResponseRouteSchema, reviewResponseFields } from './response-fields.js';
 import {
   analyzeFixture,
   analyzePolicyGraph,
@@ -158,6 +159,7 @@ export interface CreateSecurityActionEngineOptions {
   /**
    * When true, `security.gate.plan_inventory` and `security.gate.verify_inventory` are registered:
    * the anti-scan gate is planned and checked against a route inventory submitted by the caller.
+   * So is `security.routes.review_responses`, which reviews the response fields of those routes.
    */
   customerInventories?: boolean;
   /**
@@ -458,6 +460,20 @@ const GateInventoryVerifyOutputSchema = z.object({
   profiles: z.array(CustomerGateProfileSchema),
   checks: z.array(z.object({ id: z.string(), description: z.string(), passed: z.boolean() })),
   releaseDecision: z.literal('PENDING_HUMAN_APPROVAL'),
+  ...customerGateLocks,
+}).strict();
+
+// As in the gate inventory, routes are validated inside the capability so a refusal never echoes a value.
+const ResponseReviewInputSchema = z
+  .object({
+    inventoryId: z.string().regex(CUSTOMER_INVENTORY_ID_PATTERN, 'inventoryId: 1 to 63 lowercase letters, digits, dots, underscores or hyphens'),
+    routes: z.array(z.unknown()),
+  })
+  .strict();
+
+const ResponseReviewOutputSchema = z.object({
+  inventoryId: z.string().min(1),
+  ...ResponseReviewSchema.shape,
   ...customerGateLocks,
 }).strict();
 
@@ -2067,6 +2083,42 @@ export function createSecurityActionRuntime(
     },
   });
 
+  const reviewResponsesCapability = defineCapability({
+    id: 'security.routes.review_responses',
+    title: 'Sensitive Fields In Route Responses',
+    description:
+      'Warns when a route returns sensitive data (CPF, password, token, card, health data, contact data). Send inventoryId and routes, each with path, methods, authenticated and responseFields: the field names found in the code, such as "customer.cpf", or { name, contains, masked } when the name does not say what the field holds. Send names only, never values. Computed in memory; nothing is stored and no customer system is called. It reviews what was declared, not what the deployed route returns, and it does not check whether one user can read the record of another.',
+    inputSchema: ResponseReviewInputSchema,
+    outputSchema: ResponseReviewOutputSchema,
+    access: {
+      requiredScopes: ['security:analyze'],
+      costUnits: 2,
+      timeoutMs: 5_000,
+    },
+    annotations: {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+    },
+    async run(input, ctx) {
+      const refuse = (message: string): never => {
+        throw new ActionEngineError('INPUT_INVALID', message, { correlationId: ctx.correlationId });
+      };
+      const { maxRoutes, maxFields } = RESPONSE_REVIEW_LIMITS;
+      if (input.routes.length < 1 || input.routes.length > maxRoutes) refuse(`Send 1 to ${maxRoutes} routes`);
+      const parsed = z.array(ResponseRouteSchema).safeParse(input.routes);
+      if (!parsed.success) {
+        const issues = parsed.error.errors.slice(0, 8).map((issue) => `routes.${issue.path.join('.')}: ${issue.code}`);
+        return refuse(`Routes do not match the expected format; responseFields takes field names, never values (${issues.join('; ')})`);
+      }
+      if (parsed.data.reduce((total, route) => total + route.responseFields.length, 0) > maxFields) {
+        refuse(`Send up to ${maxFields} fields per call`);
+      }
+      return { inventoryId: input.inventoryId, ...reviewResponseFields(parsed.data), ...customerGateResult };
+    },
+  });
+
   const tasksSyncCapability = defineCapability({
     id: 'security.tasks.sync',
     title: 'Sync Findings To Tasks',
@@ -2252,7 +2304,7 @@ export function createSecurityActionRuntime(
   });
   const customerTools = [
     ...(customerGraphs ? [analyzeGraphCapability] : []),
-    ...(options.customerInventories ? [gatePlanInventoryCapability, gateVerifyInventoryCapability] : []),
+    ...(options.customerInventories ? [gatePlanInventoryCapability, gateVerifyInventoryCapability, reviewResponsesCapability] : []),
     ...(deliveries ? [deliveriesProposeCapability, deliveriesListCapability] : []),
   ];
 

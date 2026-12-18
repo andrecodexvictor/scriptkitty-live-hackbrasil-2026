@@ -9,7 +9,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type AtRestCipher, type AtRestDatabase, openWith, sealStoredColumns, sealWith } from '../../company-context/dist/index.js';
+import { type AtRestCipher, type AtRestDatabase, openWith, scrubFreePages, sealStoredColumns, sealWith } from '../../company-context/dist/index.js';
 
 export const CUSTOMER_GRAPH_PREFIX = 'customer/';
 export const CUSTOMER_GRAPH_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,62}$/;
@@ -155,6 +155,13 @@ export class CustomerGraphStore {
       .prepare('DELETE FROM customer_graphs WHERE tenant_id = ? AND stored_at < ?')
       .run(tenantId, cutoffIso);
     return Number(result.changes);
+  }
+
+  /** Retention: removes every tenant's graphs stored before `cutoffIso`. Returns how many were removed. */
+  purgeAllBefore(cutoffIso: string): number {
+    const removed = Number(this.db.prepare('DELETE FROM customer_graphs WHERE stored_at < ?').run(cutoffIso).changes);
+    if (removed > 0) scrubFreePages(this.db as unknown as AtRestDatabase);
+    return removed;
   }
 
   /** Encrypts graphs stored before encryption was turned on. Returns how many were rewritten. */
